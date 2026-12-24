@@ -1,0 +1,24 @@
+server:
+  port: ${PORT:8888}
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: spotify-tracker
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:./data/spotifydb;DB_CLOSE_ON_EXIT=FALSE;AUTO_RECONNECT=TRUE}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER:org.h2.Driver}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 25
+
+spotify:
+  client-id: ${SPOTIFY_CLIENT_ID:}
+  redirect-uri: ${SPOTIFY_REDIRECT_URI:http://127.0.0.1:8888/callback}
