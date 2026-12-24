@@ -334,10 +334,13 @@ async function connectSpotify() {
       }
 
       const redirectUrl =
+        data.auth_url ||
         data.authUrl ||
+        data.authorize_url ||
         data.authorizeUrl ||
         data.authorizationUrl ||
         data.url ||
+        data.redirect_url ||
         data.redirectUrl ||
         data.loginUrl ||
         (raw.startsWith('https://accounts.spotify.com/') ? raw : '');
