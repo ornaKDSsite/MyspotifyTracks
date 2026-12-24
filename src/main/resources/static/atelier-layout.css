@@ -1,0 +1,124 @@
+/* Atelier Studio — compact, always side-by-side player & chat layout */
+:root {
+--bg: #0f1115;
+--surface: #171a21;
+--border: #2a2f3a;
+--text: #eef1f6;
+--muted: #9aa3b2;
+--gap: 12px;
+--radius: 10px;
+}
+
+*,
+*::before,
+*::after {
+box-sizing: border-box;
+}
+
+html,
+body {
+margin: 0;
+padding: 0;
+background: var(--bg);
+color: var(--text);
+overflow-x: hidden;
+}
+
+/* Primary two-column container (player + chat) */
+.room-layout,
+.studio-grid,
+.main-grid,
+[data-layout="studio"] {
+display: grid;
+grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+gap: var(--gap);
+align-items: stretch;
+width: 100%;
+max-width: 100%;
+padding: 12px;
+}
+
+.room-layout > *,
+.studio-grid > *,
+.main-grid > *,
+[data-layout="studio"] > * {
+min-width: 0;
+max-width: 100%;
+}
+
+/* Prevent responsive breakpoints from stacking player & chat */
+@media (max-width: 1024px),
+(max-width: 900px),
+(max-width: 768px),
+(max-width: 600px) {
+.room-layout,
+.studio-grid,
+.main-grid,
+[data-layout="studio"] {
+grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+flex-direction: row !important;
+gap: 8px;
+padding: 8px;
+}
+}
+
+/* Compact cards & blocks */
+.card,
+.panel,
+.box,
+.block,
+.player-card,
+.player-panel,
+.chat-card,
+.chat-panel {
+background: var(--surface);
+border: 1px solid var(--border);
+border-radius: var(--radius);
+padding: 12px;
+min-width: 0;
+overflow-wrap: anywhere;
+}
+
+/* Keep long titles, URLs, and messages from pushing columns apart */
+.track-title,
+.artist-name,
+.chat-message,
+.chat-message * {
+overflow-wrap: anywhere;
+word-break: break-word;
+}
+
+/* Scrollable chat body so height stays balanced with the player */
+.chat-messages,
+.messages-list {
+min-height: 0;
+max-height: 60vh;
+overflow-y: auto;
+}
+
+/* Extra-tight spacing on narrow viewports */
+@media (max-width: 640px) {
+:root {
+--gap: 6px;
+--radius: 8px;
+}
+
+.card,
+.panel,
+.box,
+.block,
+.player-card,
+.player-panel,
+.chat-card,
+.chat-panel {
+padding: 8px;
+font-size: 13px;
+}
+
+button,
+input,
+select {
+font-size: 12px;
+padding: 6px 8px;
+}
+}
