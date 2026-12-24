@@ -300,6 +300,39 @@ function buildDirectSpotifyAuthUrl(clientIdVal) {
     + '&state=' + state;
 }
 
+function extractAuthUrlFromPayload(raw, data) {
+  if (data && typeof data === 'object') {
+    const candidate =
+      data.auth_url ||
+      data.authUrl ||
+      data.authorize_url ||
+      data.authorizeUrl ||
+      data.authorization_url ||
+      data.authorizationUrl ||
+      data.url ||
+      data.redirect_url ||
+      data.redirectUrl ||
+      data.login_url ||
+      data.loginUrl;
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+  }
+  const trimmed = (raw || '').trim();
+  if (trimmed.startsWith('https://accounts.spotify.com/') || trimmed.startsWith('http')) {
+    return trimmed;
+  }
+  const match = trimmed.match(/https:\/\/accounts\.spotify\.com\/authorize[^"'\s<>]*/);
+  if (match) return match[0].replace(/\\\//g, '/');
+  return '';
+}
+
+function navigateToAuthUrl(url) {
+  try {
+    window.top.location.href = url;
+  } catch (_) {
+    window.location.assign(url);
+  }
+}
+
 async function connectSpotify() {
   const inputEl = $('client');
   const inputVal = ((inputEl && inputEl.value) || '').trim() || (localStorage.getItem('spotify_client_id') || '').trim();
@@ -329,24 +362,14 @@ async function connectSpotify() {
       try { data = JSON.parse(raw); } catch (_) {}
 
       if (res.redirected && res.url) {
-        window.location.assign(res.url);
+        navigateToAuthUrl(res.url);
         return;
       }
 
-      const redirectUrl =
-        data.auth_url ||
-        data.authUrl ||
-        data.authorize_url ||
-        data.authorizeUrl ||
-        data.authorizationUrl ||
-        data.url ||
-        data.redirect_url ||
-        data.redirectUrl ||
-        data.loginUrl ||
-        (raw.startsWith('https://accounts.spotify.com/') ? raw : '');
-
+      const redirectUrl = extractAuthUrlFromPayload(raw, data);
       if (redirectUrl) {
-        window.location.assign(redirectUrl);
+        if ($('status')) $('status').textContent = 'Redirecting to Spotify...';
+        navigateToAuthUrl(redirectUrl);
         return;
       }
 
@@ -370,9 +393,10 @@ async function connectSpotify() {
     }
   }
 
-  // Last-resort direct Spotify authorize redirect if user entered a Client ID
   if (inputVal && /^[a-zA-Z0-9]{16,64}$/.test(inputVal)) {
-    window.location.assign(buildDirectSpotifyAuthUrl(inputVal));
+    const directUrl = buildDirectSpotifyAuthUrl(inputVal);
+    if ($('status')) $('status').textContent = 'Redirecting to Spotify...';
+    navigateToAuthUrl(directUrl);
     return;
   }
 
@@ -612,7 +636,9 @@ async function refreshState() {
     const state = s.state || 'READY';
     $('dot').className = 'dot ' + state;
     $('indicator').textContent = state;
-    $('status').textContent = s.status || '';
+    if (s.status && !($('status').textContent || '').startsWith('Redirecting')) {
+      $('status').textContent = s.status;
+    }
     if (s.clientId && !$('client').value) $('client').value = s.clientId;
     if (s.userName) { myDisplayName = s.userName; $('accountLabel').textContent = s.userName + ' · Now Playing'; }
     if (s.track) { myCurrentTrack = s.track; $('track').textContent = s.track; }
