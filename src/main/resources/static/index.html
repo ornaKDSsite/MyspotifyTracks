@@ -281,26 +281,103 @@ async function setVolume(val) {
   } catch (_) {}
 }
 
-async function connectSpotify() {
-  const inputVal = ($('client').value || '').trim();
-  const body = inputVal ? { clientId: inputVal } : {};
-  try {
-    const res = await fetch('/api/connect', {
-      method: 'POST',
-      headers: apiHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(body)
-    });
-    const data = await res.json();
-    if (data.authUrl) {
-      window.location.href = data.authUrl;
-    } else if (data.error) {
-      showNotice(data.error);
-    }
-  } catch (e) {
-    showNotice('Failed to start Spotify OAuth: ' + e.message);
-  }
+function buildDirectSpotifyAuthUrl(clientIdVal) {
+  const redirectUri = 'https://myspotifytracks-production-bd12062b.up.railway.app/callback';
+  const scopes = [
+    'user-read-currently-playing',
+    'user-read-playback-state',
+    'user-modify-playback-state',
+    'user-read-recently-played',
+    'user-read-private',
+    'user-read-email'
+  ].join(' ');
+  const state = encodeURIComponent(browserSessionId);
+  return 'https://accounts.spotify.com/authorize'
+    + '?response_type=code'
+    + '&client_id=' + encodeURIComponent(clientIdVal)
+    + '&scope=' + encodeURIComponent(scopes)
+    + '&redirect_uri=' + encodeURIComponent(redirectUri)
+    + '&state=' + state;
 }
 
+async function connectSpotify() {
+  const inputEl = $('client');
+  const inputVal = ((inputEl && inputEl.value) || '').trim() || (localStorage.getItem('spotify_client_id') || '').trim();
+  if (inputVal) localStorage.setItem('spotify_client_id', inputVal);
+
+  showNotice('');
+  if ($('status')) $('status').textContent = 'Starting Spotify OAuth...';
+  if ($('indicator')) $('indicator').textContent = 'CONNECTING';
+  if ($('dot')) $('dot').className = 'dot CONNECTING';
+
+  const payload = JSON.stringify(inputVal ? { clientId: inputVal, sessionId: browserSessionId } : { sessionId: browserSessionId });
+  const qs = 'sessionId=' + encodeURIComponent(browserSessionId) + (inputVal ? '&clientId=' + encodeURIComponent(inputVal) : '');
+
+  const attempts = [
+    { url: '/api/connect', opts: { method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/json' }), body: payload } },
+    { url: '/api/connect?' + qs, opts: { method: 'GET', headers: apiHeaders() } },
+    { url: '/api/auth/spotify?' + qs, opts: { method: 'GET', headers: apiHeaders() } },
+    { url: '/connect?' + qs, opts: { method: 'GET', headers: apiHeaders() } }
+  ];
+
+  let lastErr = '';
+  for (const attempt of attempts) {
+    try {
+      const res = await fetch(attempt.url, attempt.opts);
+      const raw = (await res.text()).trim();
+      let data = {};
+      try { data = JSON.parse(raw); } catch (_) {}
+
+      if (res.redirected && res.url) {
+        window.location.assign(res.url);
+        return;
+      }
+
+      const redirectUrl =
+        data.authUrl ||
+        data.authorizeUrl ||
+        data.authorizationUrl ||
+        data.url ||
+        data.redirectUrl ||
+        data.loginUrl ||
+        (raw.startsWith('https://accounts.spotify.com/') ? raw : '');
+
+      if (redirectUrl) {
+        window.location.assign(redirectUrl);
+        return;
+      }
+
+      if (res.ok && data.connected) {
+        refreshState();
+        return;
+      }
+
+      if (res.status === 404 || res.status === 405) {
+        lastErr = `HTTP ${res.status} on ${attempt.url}`;
+        continue;
+      }
+
+      const msg = data.error || data.message || data.detail || raw.slice(0, 220) || `HTTP ${res.status}`;
+      showNotice(`Spotify connect failed: ${msg}`);
+      if ($('status')) $('status').textContent = msg;
+      if ($('dot')) $('dot').className = 'dot ERROR';
+      return;
+    } catch (e) {
+      lastErr = e && e.message ? e.message : String(e);
+    }
+  }
+
+  // Last-resort direct Spotify authorize redirect if user entered a Client ID
+  if (inputVal && /^[a-zA-Z0-9]{16,64}$/.test(inputVal)) {
+    window.location.assign(buildDirectSpotifyAuthUrl(inputVal));
+    return;
+  }
+
+  const fallbackMsg = 'CONNECT did not get an auth URL from the server (' + (lastErr || 'no route matched') + '). Paste your Spotify Client ID in Settings and click SAVE SETTINGS, then retry.';
+  showNotice(fallbackMsg);
+  if ($('status')) $('status').textContent = fallbackMsg;
+  if ($('dot')) $('dot').className = 'dot ERROR';
+}
 async function stopTracker() {
   await fetch('/api/stop', { method: 'POST', headers: apiHeaders() }).catch(() => {});
   refreshState();
@@ -568,6 +645,8 @@ async function refreshState() {
   } catch (_) {}
 }
 
+const connectBtn = document.querySelector('.action-btn.connect');
+if (connectBtn) connectBtn.addEventListener('click', e => { e.preventDefault(); connectSpotify(); });
 const savedClientId = localStorage.getItem('spotify_client_id');
 if (savedClientId) $('client').value = savedClientId;
 connectWebSocket();
