@@ -4,7 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Spotify Tracker · Atelier Studio</title>
-  <link rel="stylesheet" href="/atelier-layout.css?v=3">
+  <link rel="stylesheet" href="/atelier-layout.css?v=4">
+<style id="atelier-runtime-guard">
+  .track-title, .artist-name, .heading, .roster-title, .logo, .eyebrow {
+    writing-mode: horizontal-tb !important;
+    word-break: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+  .col-left, .col-right, .deck-info, .hero-deck, .glass, .pad {
+    min-width: 0 !important;
+  }
+  @media (max-width: 560px) {
+    #mainLayout.layout, .layout {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+      gap: 6px !important;
+    }
+    .hero-deck {
+      grid-template-columns: minmax(0, 1fr) !important;
+      gap: 8px !important;
+    }
+    .topbar .nav button {
+      padding: 6px 8px !important;
+      font-size: 9.5px !important;
+    }
+  }
+</style>
 </head>
 <body>
 <div class="aurora"></div>
@@ -624,14 +648,25 @@ function connectWebSocket() {
     $('chatStatus').classList.remove('live');
     $('chatInput').disabled = true;
     $('chatSendBtn').disabled = true;
-    setTimeout(connectWebSocket, 4000);
+    setTimeout(connectWebSocket, 30000);
   });
 }
 
+let state404Count = 0;
 async function refreshState() {
   try {
     const res = await fetch('/api/state', { headers: apiHeaders() });
+    if (res.status === 404) {
+      state404Count += 1;
+      if ($('indicator')) $('indicator').textContent = 'API 404';
+      if ($('dot')) $('dot').className = 'dot ERROR';
+      if (state404Count === 1) {
+        showNotice('Backend routes (/api/state, /ws) returned 404 on Railway. Check that your Spring Boot Java controller is deployed and not overridden by a static-only build.');
+      }
+      return;
+    }
     if (!res.ok) return;
+    state404Count = 0;
     const s = await res.json();
     const state = s.state || 'READY';
     $('dot').className = 'dot ' + state;
