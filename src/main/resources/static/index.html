@@ -2,308 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Spotify Tracker · Atelier Studio</title>
-<style>
-  <link rel="stylesheet" href="/atelier-layout.css">
-:root{
-  --bg:#050811;
-  --surface:rgba(14, 23, 45, 0.72);
-  --line:rgba(126, 162, 224, 0.16);
-  --line-bright:rgba(126, 162, 224, 0.34);
-  --green:#1ed760;
-  --teal:#19d7a2;
-  --cyan:#58ebd0;
-  --violet:#8f7cff;
-  --amber:#f5b95f;
-  --rose:#f05d79;
-  --white:#f5f8ff;
-  --muted:#91a4c4;
-  --radius-xl:28px;
-  --radius-lg:22px;
-  --radius-md:16px;
-}
-
-*{box-sizing:border-box}
-html,body{margin:0;padding:0;min-height:100vh}
-body{
-  color:var(--white);
-  font:14px/1.5 "Inter","Segoe UI",system-ui,-apple-system,sans-serif;
-  background:var(--bg);
-  padding:22px 18px 40px;
-  overflow-x:hidden;
-  position:relative;
-}
-
-.aurora{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-.aurora::before,.aurora::after{
-  content:"";position:absolute;width:62vw;height:62vw;border-radius:50%;
-  filter:blur(110px);opacity:.24;animation:drift 22s ease-in-out infinite alternate;
-}
-.aurora::before{top:-20vw;left:-14vw;background:radial-gradient(circle,#19d7a2 0%,transparent 70%)}
-.aurora::after{bottom:-25vw;right:-15vw;background:radial-gradient(circle,#8f7cff 0%,#1ed760 55%,transparent 75%);animation-delay:-9s}
-@keyframes drift{0%{transform:translate(0,0) scale(1)}100%{transform:translate(4vw,3vh) scale(1.12)}}
-
-.app{
-  position:relative;z-index:1;max-width:1580px;margin:0 auto;
-  padding:26px 28px 30px;border-radius:var(--radius-xl);
-  background:linear-gradient(165deg,rgba(15,24,46,.88),rgba(7,12,24,.95));
-  border:1px solid var(--line);backdrop-filter:blur(22px);
-  box-shadow:0 36px 110px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.08);
-}
-
-.topbar{
-  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
-  padding-bottom:20px;margin-bottom:24px;border-bottom:1px solid var(--line);
-}
-.brand{display:flex;flex-direction:column;gap:5px}
-.eyebrow{
-  display:inline-flex;align-items:center;gap:8px;
-  font-size:10px;font-weight:800;letter-spacing:2.2px;color:#8fe9d2;text-transform:uppercase;
-}
-.pulse-dot{
-  width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 14px var(--green);
-  animation:pulse 2.2s infinite;
-}
-@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.65}}
-.logo{
-  display:flex;align-items:baseline;gap:10px;
-  font-size:28px;font-weight:900;letter-spacing:-1.2px;
-  background:linear-gradient(90deg,#ffffff 0%,#58ebd0 55%,#1ed760 100%);
-  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
-}
-.logo small{font-size:10px;letter-spacing:3px;font-weight:800;-webkit-text-fill-color:#8fa4c6}
-
-.btn-3d{
-  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;
-  font-family:inherit;font-weight:800;font-size:11px;letter-spacing:.85px;
-  border-radius:12px;cursor:pointer;user-select:none;
-  border:1px solid rgba(255,255,255,.16);text-shadow:0 1px 1px rgba(0,0,0,.45);
-  transition:transform .09s cubic-bezier(.2,.8,.2,1),box-shadow .12s ease,filter .15s ease;
-}
-.btn-3d:hover:not(:disabled){filter:brightness(1.12);transform:translateY(-1.5px)}
-.btn-3d:active:not(:disabled){transform:translateY(3px)}
-.btn-3d:disabled{opacity:.45;cursor:not-allowed;transform:none}
-
-.nav{
-  display:flex;gap:7px;padding:6px;border-radius:16px;
-  background:rgba(5,9,18,.78);border:1px solid var(--line);box-shadow:inset 0 2px 8px rgba(0,0,0,.55);
-}
-.nav button{
-  padding:10px 18px;color:#b8c8e3;
-  background:linear-gradient(180deg,#1b2a4a 0%,#0f182e 100%);
-  border-color:#2d436e;box-shadow:0 4px 0 #060a14,inset 0 1px 0 rgba(255,255,255,.14);
-}
-.nav button.active{
-  color:#032219;text-shadow:none;
-  background:linear-gradient(180deg,#6ef7d2 0%,#19d7a2 100%);
-  border-color:#b8fce9;box-shadow:0 4px 0 #097356,0 10px 24px rgba(25,215,162,.32),inset 0 1px 0 rgba(255,255,255,.7);
-}
-
-.top-actions{display:flex;align-items:center;gap:10px}
-.action-btn{height:44px;padding:0 18px;font-size:11px;letter-spacing:1.1px}
-.action-btn.connect{
-  color:#04210f;text-shadow:none;
-  background:linear-gradient(180deg,#62f598 0%,#1ed760 100%);
-  border-color:#a8ffca;box-shadow:0 5px 0 #0b7a35,0 10px 22px rgba(30,215,96,.28),inset 0 1px 0 rgba(255,255,255,.65);
-}
-.action-btn.stop{
-  color:#eef4ff;background:linear-gradient(180deg,#344669 0%,#1b263d 100%);
-  border-color:#4f6691;box-shadow:0 5px 0 #0b101c,inset 0 1px 0 rgba(255,255,255,.22);
-}
-.action-btn.reset{
-  color:#fff5f7;background:linear-gradient(180deg,#f05d79 0%,#ad2741 100%);
-  border-color:#ff9cb0;box-shadow:0 5px 0 #5c0e1d,0 10px 20px rgba(240,93,121,.25),inset 0 1px 0 rgba(255,255,255,.32);
-}
-
-.layout{display:grid;grid-template-columns:minmax(0,1.34fr) minmax(430px,1.06fr);gap:22px;align-items:start}
-.col-left,.col-right{display:flex;flex-direction:column;gap:20px;min-width:0}
-
-.glass{
-  background:linear-gradient(160deg,rgba(18,30,56,.82),rgba(9,15,30,.92));
-  border:1px solid var(--line);border-radius:var(--radius-lg);
-  box-shadow:0 20px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);
-}
-.pad{padding:20px 22px}
-.heading{font-size:15px;font-weight:850;margin:0;letter-spacing:-.2px;display:flex;align-items:center;gap:8px}
-.sub{font-size:11.5px;color:var(--muted);margin-top:3px}
-
-.hero-deck{
-  position:relative;overflow:hidden;
-  display:grid;grid-template-columns:minmax(220px,.78fr) minmax(0,1.22fr);gap:24px;
-  padding:26px;border-radius:var(--radius-xl);border:1px solid var(--line-bright);
-  background:
-    radial-gradient(circle at 12% 18%,rgba(25,215,162,.22),transparent 48%),
-    radial-gradient(circle at 90% 85%,rgba(143,124,255,.18),transparent 52%),
-    linear-gradient(145deg,#132442 0%,#091124 72%);
-  box-shadow:0 26px 70px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.12);
-}
-.art-stage{display:flex;flex-direction:column;gap:14px;align-items:stretch}
-.vinyl-frame{
-  position:relative;width:100%;aspect-ratio:1/1;border-radius:22px;overflow:hidden;
-  box-shadow:0 22px 46px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.12);
-}
-.art,.art-placeholder{width:100%;height:100%;object-fit:cover;display:block}
-.art-placeholder{display:grid;place-items:center;font-size:74px;background:linear-gradient(135deg,#1ed760,#127368 52%,#2a2463)}
-.live-pill{
-  display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 14px;border-radius:999px;
-  font-size:10px;font-weight:900;letter-spacing:1.4px;text-transform:uppercase;
-  color:#7cf7d7;background:rgba(12,56,56,.75);border:1px solid rgba(88,235,208,.35);
-}
-.live-pill.paused{color:#f7cf8b;background:rgba(61,46,20,.72);border-color:rgba(245,185,95,.35)}
-
-.deck-info{display:flex;flex-direction:column;justify-content:center;min-width:0}
-.kicker{font-size:10px;font-weight:900;letter-spacing:1.8px;color:var(--cyan);text-transform:uppercase}
-.track-title{
-  margin:10px 0 4px;font-size:clamp(25px,2.8vw,40px);font-weight:900;letter-spacing:-1.1px;line-height:1.08;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
-.artist-name{font-size:clamp(14px,1.45vw,19px);color:#bdd0ed;font-weight:600}
-.track-meta{font-size:11.5px;color:#8ea2c4;margin-top:8px}
-.genre-pills{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 14px}
-.genre-pill{padding:4px 11px;border-radius:999px;font-size:10px;font-weight:800;background:rgba(22,42,78,.85);border:1px solid rgba(88,235,208,.28);color:#8df3da}
-
-.eq{display:flex;align-items:flex-end;gap:3px;height:22px;padding:4px 10px;border-radius:10px;background:rgba(6,11,22,.65);border:1px solid var(--line)}
-.eq i{display:block;width:3px;height:6px;border-radius:3px;background:linear-gradient(180deg,var(--cyan),var(--green));transition:height .25s ease}
-.eq.playing i{animation:eqBounce 1s ease-in-out infinite}
-.eq.playing i:nth-child(2){animation-delay:.15s}
-.eq.playing i:nth-child(3){animation-delay:.3s}
-.eq.playing i:nth-child(4){animation-delay:.1s}
-.eq.playing i:nth-child(5){animation-delay:.25s}
-.eq.playing i:nth-child(6){animation-delay:.4s}
-@keyframes eqBounce{0%,100%{height:5px}50%{height:19px}}
-
-.controls-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px}
-.vol-box{flex:1;min-width:190px;padding:9px 13px;border-radius:13px;background:rgba(6,11,23,.72);border:1px solid var(--line)}
-.vol-box label{display:flex;justify-content:space-between;font-size:9px;font-weight:900;letter-spacing:1.3px;color:#9eb2d4;margin-bottom:5px}
-.vol-box input{width:100%;accent-color:var(--green);cursor:pointer;margin:0}
-
-.progress-wrap{margin-top:14px}
-.progress{height:7px;border-radius:999px;background:rgba(28,44,74,.85);overflow:hidden}
-.progress i{display:block;width:0;height:100%;background:linear-gradient(90deg,var(--green),var(--cyan));transition:width .4s ease}
-.deck-foot{
-  grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  padding-top:14px;border-top:1px solid var(--line);font-size:9.5px;font-weight:800;letter-spacing:1.1px;color:#879bb9;
-}
-
-.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.kpi{
-  padding:16px;border-radius:var(--radius-md);
-  background:linear-gradient(155deg,rgba(19,32,60,.82),rgba(9,15,30,.92));border:1px solid var(--line);
-  display:flex;flex-direction:column;justify-content:space-between;min-height:94px;
-}
-.kpi-top{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:800;letter-spacing:.9px;color:#8fa3c4;text-transform:uppercase}
-.kpi-val{font-size:26px;font-weight:900;letter-spacing:-.6px;margin-top:8px}
-
-.rows{margin-top:14px;display:grid;gap:10px}
-.rank{display:grid;grid-template-columns:minmax(0,1fr) 44%;align-items:center;gap:12px;font-size:12px}
-.rank span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar{height:7px;border-radius:999px;background:rgba(28,44,74,.85);overflow:hidden}
-.bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--green),var(--cyan))}
-.genre-row{display:grid;grid-template-columns:minmax(90px,1fr) 1.7fr 38px;gap:10px;align-items:center;font-size:12px}
-.genre-count{text-align:right;color:#9eb2d4;font-variant-numeric:tabular-nums}
-
-.roster-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.roster-title{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:900;letter-spacing:.7px}
-.badge-pill{padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;background:rgba(25,215,162,.14);border:1px solid rgba(25,215,162,.35);color:var(--cyan)}
-.match-badges{display:flex;gap:6px;flex-wrap:wrap}
-.match-badge{padding:4px 10px;border-radius:999px;font-size:10px;font-weight:800}
-.match-badge.track{background:rgba(30,215,96,.16);border:1px solid rgba(30,215,96,.45);color:#7ef7aa}
-.match-badge.genre{background:rgba(88,235,208,.14);border:1px solid rgba(88,235,208,.38);color:#8df3da}
-.avatars{display:flex;gap:12px;margin:16px 0 12px;flex-wrap:wrap;align-items:center}
-.avatar,.avatar-invite{
-  position:relative;width:72px;height:72px;border-radius:50%;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:5px;gap:2px;
-}
-.avatar.self{border:2.5px solid var(--cyan);background:linear-gradient(145deg,#1d4354,#0d1b33);box-shadow:0 0 0 4px rgba(88,235,208,.14)}
-.avatar.peer{border:2px solid #4d7ec2;background:linear-gradient(145deg,#1a3254,#0d182e)}
-.avatar.same-track{border-color:var(--green);box-shadow:0 0 18px rgba(30,215,96,.38)}
-.avatar.same-genre{border-color:var(--cyan);box-shadow:0 0 15px rgba(88,235,208,.3)}
-.avatar b,.avatar-invite b{font-size:10px;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9cf5e0}
-.avatar small,.avatar-invite small{font-size:8px;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9cb0cf}
-.avatar-tag{position:absolute;bottom:-6px;padding:1px 6px;border-radius:999px;font-size:7.5px;font-weight:900;background:#081224;border:1px solid #38588f;color:#8df3da}
-.avatar-invite{border:1px dashed #3d557d;background:rgba(13,23,43,.6)}
-.roster-note{font-size:11px;color:#8aa0c2;border-top:1px solid var(--line);padding-top:10px}
-
-.chat-panel{display:flex;flex-direction:column;gap:12px}
-.chat-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.chat-status{padding:5px 11px;border-radius:999px;font-size:9.5px;font-weight:900;letter-spacing:.9px;background:rgba(245,185,95,.14);border:1px solid rgba(245,185,95,.38);color:#ffd28a}
-.chat-status.live{background:rgba(25,215,162,.15);border-color:rgba(25,215,162,.4);color:#7ef7d7}
-
-.switcher{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;border-radius:14px;background:rgba(5,9,18,.78);border:1px solid var(--line)}
-.room-tab{padding:8px 6px;font-size:10.5px;color:#b2c4e2;background:linear-gradient(180deg,#192745 0%,#0e162b 100%);border-color:#2a3f69;box-shadow:0 3px 0 #050912}
-.room-tab.active{color:#032219;text-shadow:none;background:linear-gradient(180deg,#6ef7d2 0%,#19d7a2 100%);border-color:#b8fce9;box-shadow:0 3px 0 #097356}
-.context-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 13px;border-radius:12px;background:rgba(11,22,44,.78);border:1px solid var(--line);font-size:11px;font-weight:700;color:#8cf2d7}
-.context-bar small{color:#91a4c4;font-weight:600}
-
-.feed-shell{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line-bright);background:radial-gradient(circle at 50% 10%,rgba(25,215,162,.12),rgba(6,11,22,.94) 72%)}
-.feed{height:275px;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px;scroll-behavior:smooth}
-.stage{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:10}
-
-.msg{max-width:88%;padding:9px 13px;border-radius:14px 14px 14px 4px;background:rgba(20,36,68,.92);border:1px solid rgba(105,148,219,.26);font-size:12px;animation:pop .2s ease-out}
-.msg.mine{align-self:flex-end;border-radius:14px 14px 4px 14px;background:linear-gradient(145deg,rgba(20,66,65,.92),rgba(13,41,53,.95));border-color:rgba(88,235,208,.35)}
-.msg.sys{align-self:center;max-width:95%;padding:5px 12px;border-radius:999px;font-size:10px;color:#8cf2d7;background:rgba(15,49,54,.72);border-color:rgba(88,235,208,.25)}
-.msg-meta{display:flex;justify-content:space-between;gap:10px;font-size:9.5px;color:#93a6c7;margin-bottom:4px}
-.msg-meta b{color:var(--cyan)}
-.msg-badge{padding:1px 6px;border-radius:999px;font-size:8px;font-weight:800;background:rgba(30,215,96,.18);color:#7ef7aa}
-@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
-
-.reactions{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
-.react-btn{padding:7px 4px;font-size:15px;flex-direction:column;gap:2px;color:#e5eefc;background:linear-gradient(180deg,#1d2d4f 0%,#101930 100%);border-color:#304775;box-shadow:0 3px 0 #060a14}
-.react-btn .cnt{font-size:9px;font-weight:800;color:#8df3da;font-variant-numeric:tabular-nums}
-.react-btn.pulse{animation:bounce .38s cubic-bezier(.22,1.4,.36,1)}
-@keyframes bounce{0%{transform:scale(1)}35%{transform:scale(1.24) rotate(-6deg)}70%{transform:scale(.94) rotate(4deg)}100%{transform:none}}
-
-.float-emoji{position:absolute;bottom:10px;font-size:26px;filter:drop-shadow(0 6px 12px rgba(0,0,0,.6));animation:floatUp 2.1s cubic-bezier(.16,.84,.44,1) forwards}
-.burst{position:absolute;font-size:15px;animation:burstOut 1.1s ease-out forwards}
-@keyframes floatUp{0%{opacity:0;transform:translateY(10px) scale(.5)}15%{opacity:1;transform:translateY(-22px) scale(1.2)}55%{opacity:1;transform:translateY(-130px) scale(1.06)}100%{opacity:0;transform:translateY(-245px) scale(1.35)}}
-@keyframes burstOut{0%{opacity:1;transform:translate(0,0) scale(.6)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.3)}}
-
-.compose{display:flex;gap:8px}
-.compose input{flex:1;min-width:0;padding:12px 14px;border-radius:12px;background:rgba(5,9,19,.85);border:1px solid var(--line-bright);color:var(--white);font-size:12px}
-.send-btn{width:52px;height:44px;font-size:16px;color:#032219;text-shadow:none;background:linear-gradient(180deg,#6ef7d2 0%,#19d7a2 100%);border-color:#b8fce9;box-shadow:0 4px 0 #097356}
-
-.library{display:none;padding:24px;margin-bottom:20px}
-.library-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap}
-.mode-switch{display:inline-flex;gap:6px;padding:4px;border-radius:13px;background:rgba(5,9,18,.78);border:1px solid var(--line)}
-.mode-btn{padding:8px 14px;font-size:10px;color:#b2c4e2;background:linear-gradient(180deg,#192745 0%,#0e162b 100%);border-color:#2a3f69;box-shadow:0 3px 0 #050912}
-.mode-btn.active{color:#032219;text-shadow:none;background:linear-gradient(180deg,#6ef7d2 0%,#19d7a2 100%);border-color:#b8fce9;box-shadow:0 3px 0 #097356}
-.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
-.search{flex:1;min-width:220px;padding:11px 14px;border-radius:12px;background:rgba(5,9,19,.85);border:1px solid var(--line-bright);color:var(--white);font-size:12px}
-.tool-btn{height:40px;padding:0 16px;font-size:10px;color:#eef4ff;background:linear-gradient(180deg,#293d66 0%,#16233d 100%);border-color:#425f99;box-shadow:0 4px 0 #080d1a}
-.tool-btn.export{color:#04210f;text-shadow:none;background:linear-gradient(180deg,#62f598 0%,#1ed760 100%);border-color:#a8ffca;box-shadow:0 4px 0 #0b7a35}
-.cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
-.song-card{display:flex;align-items:center;gap:12px;padding:11px;border-radius:15px;background:rgba(11,20,40,.85);border:1px solid var(--line);transition:border-color .15s,transform .15s}
-.song-card:hover{border-color:var(--line-bright);transform:translateY(-1px)}
-.song-art{width:58px;height:58px;border-radius:11px;object-fit:cover;flex:none;background:#192847;display:grid;place-items:center;color:var(--cyan);font-size:22px}
-.song-meta{min-width:0;flex:1}
-.song-meta strong,.song-meta small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.song-meta small{color:#96a8c7;font-size:11px;margin-top:2px}
-.song-meta .date{color:#7cf7d7;font-size:10px}
-.open-link{padding:6px 10px;border-radius:9px;font-size:10px;font-weight:800;color:#7cf7d7;background:rgba(18,45,62,.85);border:1px solid rgba(88,235,208,.3);text-decoration:none}
-.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:15px}
-table{width:100%;border-collapse:collapse;min-width:720px}
-th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);font-size:12px}
-th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
-.pager{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;color:#9eb2d4;font-size:11px}
-
-.settings{margin-top:20px;padding:18px 22px;display:grid;grid-template-columns:1.2fr .9fr auto;gap:12px;align-items:end}
-.settings label{display:block;font-size:9.5px;font-weight:800;letter-spacing:1px;color:#93a6c7;margin-bottom:6px}
-.settings input{width:100%;padding:11px 13px;border-radius:12px;background:rgba(5,9,19,.85);border:1px solid var(--line-bright);color:var(--white);font-size:12px}
-.notice{display:none;margin-top:12px;padding:11px 14px;border-radius:12px;background:rgba(110,28,48,.45);border:1px solid rgba(240,93,121,.5);color:#ffd4dc;font-size:12px}
-.notice.show{display:block}
-.footer{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;color:#9eb2d4;font-size:11px}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#6b7c99;margin-right:8px}
-.dot.CONNECTED{background:var(--green);box-shadow:0 0 12px var(--green)}
-.dot.ERROR{background:var(--rose)}
-.dot.CONNECTING,.dot.WAITING,.dot.RETRYING{background:var(--amber)}
-
-@media(max-width:1100px){.layout{grid-template-columns:1fr}}
-@media(max-width:700px){
-  body{padding:10px}.app{padding:16px}.hero-deck{grid-template-columns:1fr;padding:18px}
-  .kpi-grid{grid-template-columns:1fr 1fr}.settings{grid-template-columns:1fr}.reactions{grid-template-columns:repeat(3,1fr)}
-}
-</style>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Spotify Tracker · Atelier Studio</title>
+  <link rel="stylesheet" href="/atelier-layout.css?v=3">
 </head>
 <body>
 <div class="aurora"></div>
@@ -338,7 +39,7 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
         </div>
 
         <div class="deck-info">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
             <span class="kicker" id="accountLabel">Now Playing Stream</span>
             <div class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
           </div>
@@ -352,7 +53,7 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
               <label for="volumeSlider">PLAYBACK VOLUME <span id="volumeValue">—</span></label>
               <input id="volumeSlider" type="range" min="0" max="100" value="50" oninput="showVolume(this.value)" onchange="setVolume(this.value)">
             </div>
-            <button type="button" class="btn-3d action-btn stop" id="playstate" style="width:58px;padding:0" title="Playback status">Ⅱ</button>
+            <button type="button" class="btn-3d action-btn stop" id="playstate" style="width:46px;padding:0" title="Playback status">Ⅱ</button>
           </div>
 
           <div class="progress-wrap"><div class="progress"><i id="progress"></i></div></div>
@@ -365,7 +66,7 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
       </section>
 
       <div class="kpi-grid">
-        <div class="kpi"><div class="kpi-top"><span>Your Captures</span><span>♫</span></div><div class="kpi-val" id="total">0</div></div>
+        <div class="kpi"><div class="kpi-top"><span>Captures</span><span>♫</span></div><div class="kpi-val" id="total">0</div></div>
         <div class="kpi"><div class="kpi-top"><span>Artists</span><span>▣</span></div><div class="kpi-val" id="artists">0</div></div>
         <div class="kpi"><div class="kpi-top"><span>Avg Min</span><span>◉</span></div><div class="kpi-val" id="avgduration">—</div></div>
         <div class="kpi"><div class="kpi-top"><span>Days</span><span>↗</span></div><div class="kpi-val" id="days">0</div></div>
@@ -395,7 +96,7 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
         </div>
         <div class="avatars" id="listenerAvatars">
           <div class="avatar self"><b>YOU</b><small>Session</small></div>
-          <div class="avatar-invite"><b>＋</b><small>Invite friend</small></div>
+          <div class="avatar-invite"><b>＋</b><small>Invite</small></div>
         </div>
         <div class="roster-note" id="listenerNote">Connected to live presence room.</div>
       </section>
@@ -404,19 +105,19 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
         <div class="chat-top">
           <div>
             <h2 class="heading">Track Chat Room</h2>
-            <div class="sub">Switch by track, genre, or global lounge</div>
+            <div class="sub">Track, genre, or global lounge</div>
           </div>
           <span class="chat-status" id="chatStatus">CONNECTING</span>
         </div>
 
         <div class="switcher" role="tablist">
           <button type="button" class="btn-3d room-tab active" data-channel="global" onclick="switchChatChannel('global')">🌐 Global</button>
-          <button type="button" class="btn-3d room-tab" data-channel="track" onclick="switchChatChannel('track')">🎵 Same Track</button>
-          <button type="button" class="btn-3d room-tab" data-channel="genre" onclick="switchChatChannel('genre')">🎸 Same Genre</button>
+          <button type="button" class="btn-3d room-tab" data-channel="track" onclick="switchChatChannel('track')">🎵 Track</button>
+          <button type="button" class="btn-3d room-tab" data-channel="genre" onclick="switchChatChannel('genre')">🎸 Genre</button>
         </div>
 
         <div class="context-bar">
-          <span id="roomChannelTitle">🌐 Global Lounge · All Listeners</span>
+          <span id="roomChannelTitle">🌐 Global Lounge</span>
           <small id="roomChannelMatch">1 online</small>
         </div>
 
@@ -435,7 +136,7 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
         </div>
 
         <form class="compose" onsubmit="sendChatMessage(event)">
-          <input id="chatInput" placeholder="Send a message to this room..." disabled>
+          <input id="chatInput" placeholder="Send a message..." disabled>
           <button type="submit" class="btn-3d send-btn" id="chatSendBtn" disabled>➤</button>
         </form>
       </section>
@@ -452,12 +153,12 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
     <div class="library-head">
       <div>
         <h2 class="heading">Songs &amp; Complete Listening History</h2>
-        <div class="sub">Switch between your personal session history or the shared room log.</div>
+        <div class="sub">Personal session history or shared room log.</div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
         <div class="mode-switch">
-          <button type="button" class="btn-3d mode-btn active" id="scopeMineBtn" onclick="setHistoryScope('mine')">👤 My Tracks</button>
-          <button type="button" class="btn-3d mode-btn" id="scopeAllBtn" onclick="setHistoryScope('all')">🌐 All Room Tracks</button>
+          <button type="button" class="btn-3d mode-btn active" id="scopeMineBtn" onclick="setHistoryScope('mine')">👤 Mine</button>
+          <button type="button" class="btn-3d mode-btn" id="scopeAllBtn" onclick="setHistoryScope('all')">🌐 All</button>
         </div>
         <div class="mode-switch">
           <button type="button" class="btn-3d mode-btn active" id="modeCardsBtn" onclick="setLibraryMode('cards')">▦ Cards</button>
@@ -484,8 +185,8 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
 
     <div class="pager">
       <span id="libraryCount">0 tracks</span>
-      <div style="display:flex;gap:8px">
-        <button type="button" class="btn-3d tool-btn" id="libPrev" onclick="libraryPage(-1)" disabled>‹ PREVIOUS</button>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn-3d tool-btn" id="libPrev" onclick="libraryPage(-1)" disabled>‹ PREV</button>
         <button type="button" class="btn-3d tool-btn" id="libNext" onclick="libraryPage(1)" disabled>NEXT ›</button>
       </div>
     </div>
@@ -498,7 +199,7 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
     </div>
     <div>
       <label for="redirectUriDisplay">ACTIVE CALLBACK URI</label>
-      <input id="redirectUriDisplay" value="http://127.0.0.1:8888/callback" readonly>
+      <input id="redirectUriDisplay" value="https://myspotifytracks-production-bd12062b.up.railway.app/callback" readonly>
     </div>
     <button type="button" class="btn-3d action-btn connect" onclick="saveSettings()">SAVE SETTINGS</button>
     <div class="sub" style="grid-column:1/-1">Each browser gets its own isolated Spotify OAuth token so you and your friend can connect separate accounts simultaneously.</div>
@@ -514,281 +215,364 @@ th{background:rgba(9,16,32,.9);color:#9eb2d4;font-size:10px;letter-spacing:.9px}
 <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
 <script>
-const $=id=>document.getElementById(id);
+const $ = id => document.getElementById(id);
 
-// Per-browser-session unique ID persisted in localStorage & sent with every API request
-function getBrowserSessionId(){
-  let uid=localStorage.getItem('spotify_tracker_uid');
-  if(!uid){
-    uid='usr_'+Math.random().toString(36).slice(2)+Date.now().toString(36);
-    localStorage.setItem('spotify_tracker_uid',uid);
+function getBrowserSessionId() {
+  let uid = localStorage.getItem('spotify_tracker_uid');
+  if (!uid) {
+    uid = 'usr_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem('spotify_tracker_uid', uid);
   }
   return uid;
 }
-const browserSessionId=getBrowserSessionId();
-const clientId='Listener-'+browserSessionId.slice(-4).toUpperCase();
-$('sessionBadge').textContent=clientId;
 
-let currentView='Home',libraryMode='cards',historyScope='mine',libOffset=0,libTotal=0;
-const libLimit=50;
-let stompClient=null,activeChannel='global';
-let myDisplayName=clientId;
-let myCurrentTrack='No track detected',myCurrentTrackId='',myPrimaryGenre='';
-const activePeers=new Map();
-const channelMessages={global:[],track:[],genre:[]};
-const reactionCounts={heart:0,smile:0,applause:0,party:0,fireworks:0,sparkle:0};
+const browserSessionId = getBrowserSessionId();
+const clientId = 'Listener-' + browserSessionId.slice(-4).toUpperCase();
+$('sessionBadge').textContent = clientId;
 
-document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>{
-  document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));
-  b.classList.add('active');
-  currentView=b.dataset.view;
-  const isLib=currentView==='Library';
-  $('mainLayout').style.display=isLib?'none':'grid';
-  $('settingsPanel').style.display=isLib?'none':'grid';
-  $('libraryPanel').style.display=isLib?'block':'none';
-  $('artistsCard').style.display=(currentView==='Artists'||currentView==='Overview')?'block':'none';
-  if(isLib) loadLibrary(0);
-}));
+let currentView = 'Home', libraryMode = 'cards', historyScope = 'mine', libOffset = 0, libTotal = 0;
+const libLimit = 50;
+let stompClient = null, activeChannel = 'global';
+let myDisplayName = clientId;
+let myCurrentTrack = 'No track detected', myCurrentTrackId = '', myPrimaryGenre = '';
+const activePeers = new Map();
+const channelMessages = { global: [], track: [], genre: [] };
+const reactionCounts = { heart: 0, smile: 0, applause: 0, party: 0, fireworks: 0, sparkle: 0 };
 
-function setLibraryMode(mode){
-  libraryMode=mode;
-  $('modeCardsBtn').classList.toggle('active',mode==='cards');
-  $('modeTableBtn').classList.toggle('active',mode==='table');
-  $('libraryCardsWrap').style.display=mode==='cards'?'grid':'none';
-  $('libraryTableWrap').style.display=mode==='table'?'block':'none';
+function apiHeaders(extra = {}) {
+  return Object.assign({ 'X-Session-Id': browserSessionId }, extra);
 }
 
-function setHistoryScope(scope){
-  historyScope=scope;
-  $('scopeMineBtn').classList.toggle('active',scope==='mine');
-  $('scopeAllBtn').classList.toggle('active',scope==='all');
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function showNotice(msg) {
+  const el = $('notice');
+  if (!msg) { el.classList.remove('show'); el.textContent = ''; return; }
+  el.textContent = msg;
+  el.classList.add('show');
+}
+
+document.querySelectorAll('.nav button').forEach(b => {
+  b.addEventListener('click', () => {
+    currentView = b.dataset.view;
+    document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('active', x === b));
+    const isLib = currentView === 'Library';
+    $('mainLayout').style.display = isLib ? 'none' : '';
+    $('libraryPanel').style.display = isLib ? 'block' : 'none';
+    $('artistsCard').style.display = currentView === 'Artists' ? 'block' : 'none';
+    if (isLib) loadLibrary(0);
+  });
+});
+
+function showVolume(val) {
+  $('volumeValue').textContent = val + '%';
+}
+
+async function setVolume(val) {
+  showVolume(val);
+  try {
+    await fetch('/api/volume', {
+      method: 'POST',
+      headers: apiHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ volume: Number(val) })
+    });
+  } catch (_) {}
+}
+
+async function connectSpotify() {
+  const inputVal = ($('client').value || '').trim();
+  const body = inputVal ? { clientId: inputVal } : {};
+  try {
+    const res = await fetch('/api/connect', {
+      method: 'POST',
+      headers: apiHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (data.authUrl) {
+      window.location.href = data.authUrl;
+    } else if (data.error) {
+      showNotice(data.error);
+    }
+  } catch (e) {
+    showNotice('Failed to start Spotify OAuth: ' + e.message);
+  }
+}
+
+async function stopTracker() {
+  await fetch('/api/stop', { method: 'POST', headers: apiHeaders() }).catch(() => {});
+  refreshState();
+}
+
+async function resetSpotify() {
+  await fetch('/api/reset', { method: 'POST', headers: apiHeaders() }).catch(() => {});
+  refreshState();
+}
+
+async function saveSettings() {
+  const val = ($('client').value || '').trim();
+  if (!val) { showNotice('Please enter a Spotify Client ID first.'); return; }
+  localStorage.setItem('spotify_client_id', val);
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: apiHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ clientId: val })
+    });
+    const data = await res.json();
+    showNotice(data.error || 'Settings saved.');
+  } catch (e) {
+    showNotice('Could not save settings: ' + e.message);
+  }
+}
+
+function setHistoryScope(scope) {
+  historyScope = scope;
+  $('scopeMineBtn').classList.toggle('active', scope === 'mine');
+  $('scopeAllBtn').classList.toggle('active', scope === 'all');
   loadLibrary(0);
 }
 
-function showVolume(v){$('volumeValue').textContent=`${v}%`}
-async function setVolume(v){
-  showVolume(v);
-  try{const r=await api('/api/volume',{volume:Number(v)});$('volumeValue').textContent=`${r.volume_percent}%`}catch(e){notice(e.message)}
+function setLibraryMode(mode) {
+  libraryMode = mode;
+  $('modeCardsBtn').classList.toggle('active', mode === 'cards');
+  $('modeTableBtn').classList.toggle('active', mode === 'table');
+  $('libraryCardsWrap').style.display = mode === 'cards' ? 'grid' : 'none';
+  $('libraryTableWrap').style.display = mode === 'table' ? 'block' : 'none';
+  loadLibrary(libOffset);
 }
 
-function isSameTrack(p){
-  if(!p)return false;
-  if(myCurrentTrackId&&p.trackId)return myCurrentTrackId===p.trackId;
-  return myCurrentTrack&&myCurrentTrack!=='No track detected'&&p.track===myCurrentTrack;
+function libraryPage(delta) {
+  const next = Math.max(0, Math.min(Math.max(0, libTotal - libLimit), libOffset + delta * libLimit));
+  loadLibrary(next);
 }
-function isSameGenre(p){
-  return Boolean(p&&myPrimaryGenre&&p.genre&&myPrimaryGenre.toLowerCase()===p.genre.toLowerCase());
-}
-function getMatchedPeers(ch){
-  const peers=[...activePeers.entries()].filter(([id])=>id!==clientId);
-  if(ch==='track')return peers.filter(([,p])=>isSameTrack(p));
-  if(ch==='genre')return peers.filter(([,p])=>isSameGenre(p));
-  return peers;
-}
-function switchChatChannel(ch){
-  activeChannel=ch;
-  document.querySelectorAll('.room-tab').forEach(btn=>btn.classList.toggle('active',btn.dataset.channel===ch));
-  updateRoomContextBar();
-  renderChatFeed();
-}
-function updateRoomContextBar(){
-  const m=getMatchedPeers(activeChannel);
-  if(activeChannel==='track'){$('roomChannelTitle').textContent=`🎵 Track Room · ${myCurrentTrack}`;$('roomChannelMatch').textContent=`${m.length} matched`}
-  else if(activeChannel==='genre'){$('roomChannelTitle').textContent=`🎸 Genre Room · ${myPrimaryGenre||'None'}`;$('roomChannelMatch').textContent=`${m.length} matched`}
-  else{$('roomChannelTitle').textContent='🌐 Global Lounge · All Listeners';$('roomChannelMatch').textContent=`${m.length+1} online`}
-}
-function renderListeners(){
-  const peers=[...activePeers.entries()].filter(([id])=>id!==clientId);
-  const st=peers.filter(([,p])=>isSameTrack(p));
-  const sg=peers.filter(([,p])=>isSameGenre(p));
-  $('listenerCount').textContent=String(1+peers.length);
-  $('matchBadges').innerHTML=
-    (st.length?`<span class="match-badge track">🎵 ${st.length} same track</span>`:'')+
-    (sg.length?`<span class="match-badge genre">🎸 ${sg.length} ${safe(myPrimaryGenre)}</span>`:'');
-  const selfHtml=`<div class="avatar self"><b>${safe(myDisplayName||'YOU')}</b><small>${safe(myPrimaryGenre||'You')}</small></div>`;
-  const peerHtml=peers.slice(0,5).map(([id,p])=>{
-    const tm=isSameTrack(p),gm=isSameGenre(p);
-    const cls=tm?'peer same-track':(gm?'peer same-genre':'peer');
-    const tag=tm?'TRACK':(gm?'GENRE':'');
-    return `<div class="avatar ${cls}"><b>${safe(p.name||id.replace('Listener-','#'))}</b><small>${safe(p.track||'Idle')}</small>${tag?`<span class="avatar-tag">${tag}</span>`:''}</div>`;
-  }).join('');
-  const inv=peers.length===0?'<div class="avatar-invite"><b>＋</b><small>Share URL</small></div>':'';
-  $('listenerAvatars').innerHTML=selfHtml+peerHtml+inv;
-  $('listenerNote').textContent=st.length?`${st.length} listener(s) on "${myCurrentTrack}".`:sg.length?`${sg.length} listener(s) in ${myPrimaryGenre}.`:'Share this app URL with your friend so they can connect their own Spotify account.';
-  updateRoomContextBar();
-}
-function renderChatFeed(){
-  const feed=$('chatFeed'),msgs=channelMessages[activeChannel]||[];
-  if(!msgs.length){
-    feed.innerHTML=`<div style="margin:auto;text-align:center;color:#91a4c4;font-size:12px">No messages in <b>${activeChannel}</b> yet.</div>`;
-    return;
-  }
-  feed.innerHTML=msgs.map(m=>{
-    if(m.type==='JOIN'||m.type==='LEAVE')return `<div class="msg sys">${safe(m.senderName||m.sender)} ${m.type==='JOIN'?'joined':'left'}</div>`;
-    const mine=m.sender===clientId;
-    const t=m.timestamp?new Date(m.timestamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
-    return `<div class="msg ${mine?'mine':''}"><div class="msg-meta"><span><b>${mine?'You':safe(m.senderName||m.sender)}</b> ${m.matchLabel?`<span class="msg-badge">${safe(m.matchLabel)}</span>`:''}</span><span>${safe(t)}</span></div><div>${safe(m.text)}</div></div>`;
-  }).join('');
-  feed.scrollTop=feed.scrollHeight;
-}
-function routeIncomingChat(msg){
-  if(msg.sender){
-    if(msg.type==='LEAVE')activePeers.delete(msg.sender);
-    else activePeers.set(msg.sender,{name:msg.senderName||msg.sender,track:msg.track||'',trackId:msg.trackId||'',genre:msg.genre||''});
-  }
-  if(msg.type==='REACTION'){
-    if(msg.reactionKey&&reactionCounts[msg.reactionKey]!==undefined){
-      reactionCounts[msg.reactionKey]++;
-      $('rc-'+msg.reactionKey).textContent=String(reactionCounts[msg.reactionKey]);
+
+async function loadLibrary(offset = 0) {
+  libOffset = offset;
+  const q = encodeURIComponent(($('librarySearch').value || '').trim());
+  const url = `/api/history?offset=${libOffset}&limit=${libLimit}&scope=${historyScope}&q=${q}`;
+  try {
+    const res = await fetch(url, { headers: apiHeaders() });
+    if (!res.ok) return;
+    const data = await res.json();
+    const items = data.items || data.tracks || [];
+    libTotal = data.total ?? items.length;
+    $('libraryCount').textContent = `${libTotal} tracks`;
+    $('libPrev').disabled = libOffset <= 0;
+    $('libNext').disabled = libOffset + libLimit >= libTotal;
+
+    if (libraryMode === 'cards') {
+      $('libraryCardsWrap').innerHTML = items.length ? items.map(it => `
+        <div class="song-card">
+          ${it.albumArt ? `<img class="song-art" src="${escapeHtml(it.albumArt)}" alt="">` : `<div class="song-art">♫</div>`}
+          <div class="song-meta">
+            <strong>${escapeHtml(it.track || it.name || 'Unknown')}</strong>
+            <small>${escapeHtml(it.artist || '')}</small>
+            <small class="date">${escapeHtml(it.playedAt || '')}</small>
+          </div>
+          ${it.url ? `<a class="open-link" href="${escapeHtml(it.url)}" target="_blank" rel="noopener">OPEN</a>` : ''}
+        </div>
+      `).join('') : '<div class="sub">No tracks found.</div>';
+    } else {
+      $('libraryTableRows').innerHTML = items.length ? items.map(it => `
+        <tr>
+          <td>${escapeHtml(it.listener || it.sessionId || '')}</td>
+          <td>${escapeHtml(it.track || '')} — ${escapeHtml(it.artist || '')}</td>
+          <td>${escapeHtml(it.album || '')}</td>
+          <td>${escapeHtml((it.genres || []).join(', '))}</td>
+          <td>${escapeHtml(it.playedAt || '')}</td>
+          <td>${escapeHtml(it.duration || '')}</td>
+          <td>${it.url ? `<a class="open-link" href="${escapeHtml(it.url)}" target="_blank" rel="noopener">OPEN</a>` : ''}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="7">No tracks found.</td></tr>';
     }
-    spawnReaction(msg.emoji||'❤️',msg.reactionKey);
-    renderListeners();return;
+  } catch (_) {}
+}
+
+function renderRoster() {
+  const peers = Array.from(activePeers.values());
+  const all = [{ sessionId: browserSessionId, name: myDisplayName, track: myCurrentTrack, trackId: myCurrentTrackId, genre: myPrimaryGenre, self: true }, ...peers];
+  $('listenerCount').textContent = String(all.length);
+  $('roomChannelMatch').textContent = `${all.length} online`;
+
+  const sameTrackCount = peers.filter(p => myCurrentTrackId && p.trackId === myCurrentTrackId).length;
+  const sameGenreCount = peers.filter(p => myPrimaryGenre && p.genre === myPrimaryGenre).length;
+  const badges = [];
+  if (sameTrackCount) badges.push(`<span class="match-badge track">${sameTrackCount} same track</span>`);
+  if (sameGenreCount) badges.push(`<span class="match-badge genre">${sameGenreCount} same genre</span>`);
+  $('matchBadges').innerHTML = badges.join('');
+
+  $('listenerAvatars').innerHTML = all.map(u => {
+    const cls = ['avatar', u.self ? 'self' : 'peer'];
+    if (!u.self && myCurrentTrackId && u.trackId === myCurrentTrackId) cls.push('same-track');
+    else if (!u.self && myPrimaryGenre && u.genre === myPrimaryGenre) cls.push('same-genre');
+    return `<div class="${cls.join(' ')}" title="${escapeHtml(u.track || '')}"><b>${escapeHtml((u.name || 'User').slice(0, 8))}</b><small>${escapeHtml((u.track || 'Idle').slice(0, 12))}</small>${u.self ? '<span class="avatar-tag">YOU</span>' : ''}</div>`;
+  }).join('') + '<div class="avatar-invite"><b>＋</b><small>Invite</small></div>';
+}
+
+function switchChatChannel(ch) {
+  activeChannel = ch;
+  document.querySelectorAll('.room-tab').forEach(b => b.classList.toggle('active', b.dataset.channel === ch));
+  const labels = {
+    global: '🌐 Global Lounge',
+    track: myCurrentTrack ? `🎵 ${myCurrentTrack}` : '🎵 Same Track',
+    genre: myPrimaryGenre ? `🎸 ${myPrimaryGenre}` : '🎸 Same Genre'
+  };
+  $('roomChannelTitle').textContent = labels[ch] || '🌐 Global Lounge';
+  renderMessages();
+}
+
+function renderMessages() {
+  const list = channelMessages[activeChannel] || [];
+  $('chatFeed').innerHTML = list.map(m => {
+    if (m.system) return `<div class="msg sys">${escapeHtml(m.text)}</div>`;
+    const mine = m.sessionId === browserSessionId;
+    return `<div class="msg ${mine ? 'mine' : ''}"><div class="msg-meta"><b>${escapeHtml(m.sender || 'Listener')}</b><span>${escapeHtml(m.time || '')}</span></div><div>${escapeHtml(m.text)}</div></div>`;
+  }).join('');
+  $('chatFeed').scrollTop = $('chatFeed').scrollHeight;
+}
+
+function appendMessage(channel, msg) {
+  const ch = channelMessages[channel] ? channel : 'global';
+  channelMessages[ch].push(msg);
+  if (ch === activeChannel) renderMessages();
+}
+
+function sendChatMessage(ev) {
+  ev.preventDefault();
+  const input = $('chatInput');
+  const text = (input.value || '').trim();
+  if (!text || !stompClient || !stompClient.connected) return;
+  stompClient.send('/app/chat.send', {}, JSON.stringify({
+    sessionId: browserSessionId,
+    sender: myDisplayName,
+    channel: activeChannel,
+    text
+  }));
+  input.value = '';
+}
+
+function spawnFloatEmoji(emoji) {
+  const stage = $('reactionStage');
+  const el = document.createElement('div');
+  el.className = 'float-emoji';
+  el.textContent = emoji;
+  el.style.left = (12 + Math.random() * 76) + '%';
+  stage.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+function triggerReaction(key, emoji, btn) {
+  if (btn) { btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); }
+  spawnFloatEmoji(emoji);
+  if (stompClient && stompClient.connected) {
+    stompClient.send('/app/reaction.send', {}, JSON.stringify({
+      sessionId: browserSessionId,
+      channel: activeChannel,
+      reaction: key,
+      emoji
+    }));
   }
-  if(msg.type==='PRESENCE'){renderListeners();return;}
-  const peerObj={track:msg.track,trackId:msg.trackId,genre:msg.genre};
-  if(msg.sender!==clientId)msg.matchLabel=isSameTrack(peerObj)?'SAME TRACK':(isSameGenre(peerObj)?'SAME GENRE':'');
-  const ch=msg.channel||'global';
-  if(ch==='track'){if(msg.sender===clientId||isSameTrack(peerObj))channelMessages.track.push(msg)}
-  else if(ch==='genre'){if(msg.sender===clientId||isSameGenre(peerObj))channelMessages.genre.push(msg)}
-  else channelMessages.global.push(msg);
-  renderListeners();renderChatFeed();
 }
-function triggerReaction(key,emoji,btn){
-  if(btn){btn.classList.remove('pulse');void btn.offsetWidth;btn.classList.add('pulse')}
-  if(stompClient&&stompClient.connected){
-    stompClient.send('/app/chat.send',{},JSON.stringify({sender:clientId,senderName:myDisplayName,type:'REACTION',reactionKey:key,emoji,channel:activeChannel,track:myCurrentTrack,trackId:myCurrentTrackId,genre:myPrimaryGenre}));
-  }else{reactionCounts[key]++;$('rc-'+key).textContent=String(reactionCounts[key]);spawnReaction(emoji,key)}
-}
-function spawnReaction(emoji,key){
-  const stage=$('reactionStage');if(!stage)return;
-  for(let i=0;i<3;i++){
-    const el=document.createElement('div');el.className='float-emoji';el.textContent=emoji;
-    el.style.left=(15+Math.random()*70)+'%';el.style.animationDelay=(i*.12)+'s';
-    stage.appendChild(el);setTimeout(()=>el.remove(),2300);
-  }
-  if(key==='fireworks'||key==='party'||key==='sparkle'){
-    const sparks=['✨','💥','⭐','🎆'];
-    const cx=25+Math.random()*50,cy=30+Math.random()*35;
-    for(let j=0;j<8;j++){
-      const p=document.createElement('div');p.className='burst';p.textContent=sparks[j%sparks.length];
-      p.style.left=cx+'%';p.style.top=cy+'%';
-      const a=(Math.PI*2*j)/8,d=45+Math.random()*45;
-      p.style.setProperty('--dx',Math.cos(a)*d+'px');p.style.setProperty('--dy',Math.sin(a)*d+'px');
-      stage.appendChild(p);setTimeout(()=>p.remove(),1200);
-    }
-  }
-}
-function broadcastPresence(type='PRESENCE'){
-  if(!stompClient||!stompClient.connected)return;
-  stompClient.send('/app/chat.send',{},JSON.stringify({sender:clientId,senderName:myDisplayName,type,track:myCurrentTrack,trackId:myCurrentTrackId,genre:myPrimaryGenre}));
-}
-function connectChatRoom(){
-  if(typeof SockJS==='undefined'||typeof Stomp==='undefined'){$('chatStatus').textContent='OFFLINE';return;}
-  const sock=new SockJS('/ws-room');
-  stompClient=Stomp.over(sock);stompClient.debug=null;
-  stompClient.connect({},()=>{
-    $('chatStatus').textContent='LIVE';$('chatStatus').classList.add('live');
-    $('chatInput').disabled=false;$('chatSendBtn').disabled=false;
-    stompClient.subscribe('/topic/room',f=>routeIncomingChat(JSON.parse(f.body)));
-    broadcastPresence('JOIN');
-  },()=>{
-    $('chatStatus').textContent='RECONNECTING';$('chatStatus').classList.remove('live');
-    $('chatInput').disabled=true;$('chatSendBtn').disabled=true;
-    setTimeout(connectChatRoom,4000);
+
+function connectWebSocket() {
+  if (typeof SockJS === 'undefined' || typeof Stomp === 'undefined') return;
+  const sock = new SockJS('/ws');
+  stompClient = Stomp.over(sock);
+  stompClient.debug = null;
+  stompClient.connect({}, () => {
+    $('chatStatus').textContent = 'LIVE';
+    $('chatStatus').classList.add('live');
+    $('chatInput').disabled = false;
+    $('chatSendBtn').disabled = false;
+
+    stompClient.subscribe('/topic/chat', frame => {
+      const m = JSON.parse(frame.body);
+      appendMessage(m.channel || 'global', m);
+    });
+    stompClient.subscribe('/topic/presence', frame => {
+      const p = JSON.parse(frame.body);
+      if (!p.sessionId || p.sessionId === browserSessionId) return;
+      if (p.left) activePeers.delete(p.sessionId);
+      else activePeers.set(p.sessionId, p);
+      renderRoster();
+    });
+    stompClient.subscribe('/topic/reactions', frame => {
+      const r = JSON.parse(frame.body);
+      if (r.reaction && reactionCounts[r.reaction] !== undefined) {
+        reactionCounts[r.reaction] += 1;
+        const cntEl = $('rc-' + r.reaction);
+        if (cntEl) cntEl.textContent = String(reactionCounts[r.reaction]);
+      }
+      if (r.emoji) spawnFloatEmoji(r.emoji);
+    });
+    stompClient.send('/app/presence.join', {}, JSON.stringify({
+      sessionId: browserSessionId,
+      name: myDisplayName,
+      track: myCurrentTrack,
+      trackId: myCurrentTrackId,
+      genre: myPrimaryGenre
+    }));
+  }, () => {
+    $('chatStatus').textContent = 'OFFLINE';
+    $('chatStatus').classList.remove('live');
+    $('chatInput').disabled = true;
+    $('chatSendBtn').disabled = true;
+    setTimeout(connectWebSocket, 4000);
   });
 }
-function sendChatMessage(e){
-  e.preventDefault();const inp=$('chatInput'),text=inp.value.trim();
-  if(!text||!stompClient||!stompClient.connected)return;
-  stompClient.send('/app/chat.send',{},JSON.stringify({sender:clientId,senderName:myDisplayName,type:'CHAT',channel:activeChannel,text,track:myCurrentTrack,trackId:myCurrentTrackId,genre:myPrimaryGenre}));
-  inp.value='';
-}
-window.addEventListener('beforeunload',()=>broadcastPresence('LEAVE'));
 
-async function loadLibrary(offset=libOffset){
-  libOffset=Math.max(0,offset);const q=$('librarySearch').value.trim();
-  try{
-    const d=await api(`/api/history?limit=${libLimit}&offset=${libOffset}&scope=${historyScope}&q=${encodeURIComponent(q)}`);
-    libTotal=d.total;
-    $('libraryCardsWrap').innerHTML=d.tracks.length?d.tracks.map(t=>{
-      const dt=new Date(t.captured_at),played=Number.isNaN(+dt)?t.captured_at:dt.toLocaleString();
-      const mins=Math.floor((t.duration_ms||0)/60000),secs=String(Math.floor(((t.duration_ms||0)%60000)/1000)).padStart(2,'0');
-      const art=t.image?`<img class="song-art" src="${safe(t.image)}" alt="" loading="lazy">`:'<div class="song-art">♫</div>';
-      return `<article class="song-card">${art}<div class="song-meta"><strong>${safe(t.track)}</strong><small>${safe(t.artist)} · ${safe(t.listener||'Listener')}</small><small class="date">${safe(played)} · ${mins}:${secs}</small></div>${t.spotify_url?`<a class="open-link" href="${safe(t.spotify_url)}" target="_blank" rel="noopener">OPEN ↗</a>`:''}</article>`;
-    }).join(''):'<div class="sub">No matching tracks found.</div>';
-    $('libraryTableRows').innerHTML=d.tracks.length?d.tracks.map(t=>{
-      const dt=new Date(t.captured_at),played=Number.isNaN(+dt)?t.captured_at:dt.toLocaleString();
-      const mins=Math.floor((t.duration_ms||0)/60000),secs=String(Math.floor(((t.duration_ms||0)%60000)/1000)).padStart(2,'0');
-      return `<tr><td>${safe(t.listener||'Listener')}</td><td><b>${safe(t.track)}</b><br><small style="color:#96a8c7">${safe(t.artist)}</small></td><td>${safe(t.album||'—')}</td><td>${safe((t.genres||[]).join(', ')||'—')}</td><td>${safe(played)}</td><td>${mins}:${secs}</td><td>${t.spotify_url?`<a href="${safe(t.spotify_url)}" target="_blank" rel="noopener" style="color:var(--green);font-weight:700">Open ↗</a>`:'—'}</td></tr>`;
-    }).join(''):'<tr><td colspan="7" style="text-align:center;padding:24px">No tracks yet.</td></tr>';
-    $('libraryCount').textContent=`${d.total.toLocaleString()} tracks`;
-    $('libPrev').disabled=libOffset===0;$('libNext').disabled=libOffset+libLimit>=libTotal;
-  }catch(e){notice(e.message)}
-}
-function libraryPage(dir){loadLibrary(libOffset+dir*libLimit)}
-$('librarySearch').addEventListener('keydown',e=>{if(e.key==='Enter')loadLibrary(0)});
-
-function notice(m){$('notice').textContent=m;$('notice').classList.add('show');setTimeout(()=>$('notice').classList.remove('show'),6000)}
-async function api(p,b){
-  const r=await fetch(p,{
-    method:b?'POST':'GET',
-    headers:{'Content-Type':'application/json','X-User-Session':browserSessionId},
-    body:b?JSON.stringify(b):undefined
-  });
-  const d=await r.json();
-  if(!r.ok)throw new Error(d.error||'Request failed');
-  return d;
-}
-async function saveSettings(){try{await api('/api/settings',{client_id:$('client').value});notice('Settings saved.')}catch(e){notice(e.message)}}
-async function connectSpotify(){try{await saveSettings();const d=await api('/api/connect',{});location.href=d.auth_url}catch(e){notice(e.message)}}
-async function stopTracker(){if(!confirm('Exit My Spotify Tracker?'))return;try{await api('/api/exit',{});document.body.innerHTML='<main style="min-height:100vh;display:grid;place-items:center;background:#050811;color:#f5f8ff;font-family:Inter,sans-serif"><h1>Server shutting down…</h1></main>'}catch(e){notice(e.message)}}
-async function resetSpotify(){if(!confirm('Disconnect your browser session from Spotify?'))return;try{await api('/api/reset',{});await refresh();notice('Session disconnected.')}catch(e){notice(e.message)}}
-function safe(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-
-async function refresh(){
-  try{
-    const d=await api('/api/status');
-    $('status').textContent=d.error?`${d.status} · ${d.error}`:d.status;
-    $('indicator').textContent=d.indicator;$('dot').className='dot '+d.indicator;
-    $('track').textContent=d.track;$('artist').textContent=d.artist||'—';
-    if(d.spotify_user){
-      myDisplayName=d.spotify_user;
-      $('accountLabel').textContent=`Now Playing · ${d.spotify_user}`;
-      $('sessionBadge').textContent=d.spotify_user;
-    }else{
-      myDisplayName=clientId;
-      $('accountLabel').textContent='Now Playing Stream';
+async function refreshState() {
+  try {
+    const res = await fetch('/api/state', { headers: apiHeaders() });
+    if (!res.ok) return;
+    const s = await res.json();
+    const state = s.state || 'READY';
+    $('dot').className = 'dot ' + state;
+    $('indicator').textContent = state;
+    $('status').textContent = s.status || '';
+    if (s.clientId && !$('client').value) $('client').value = s.clientId;
+    if (s.userName) { myDisplayName = s.userName; $('accountLabel').textContent = s.userName + ' · Now Playing'; }
+    if (s.track) { myCurrentTrack = s.track; $('track').textContent = s.track; }
+    if (s.trackId) myCurrentTrackId = s.trackId;
+    if (s.artist) $('artist').textContent = s.artist;
+    if (s.albumArt) { $('art').src = s.albumArt; $('art').style.display = 'block'; $('artplaceholder').style.display = 'none'; }
+    const playing = Boolean(s.playing);
+    $('livePill').classList.toggle('paused', !playing);
+    $('pillText').textContent = playing ? 'LIVE' : 'STANDBY';
+    $('eq').classList.toggle('playing', playing);
+    if (typeof s.volume === 'number') { $('volumeSlider').value = s.volume; showVolume(s.volume); }
+    if (s.progressPct !== undefined) $('progress').style.width = s.progressPct + '%';
+    if (s.stats) {
+      $('total').textContent = s.stats.total ?? 0;
+      $('artists').textContent = s.stats.artists ?? 0;
+      $('avgduration').textContent = s.stats.avgMinutes ?? '—';
+      $('days').textContent = s.stats.days ?? 0;
     }
-
-    const prevT=myCurrentTrack,prevG=myPrimaryGenre;
-    myCurrentTrack=d.track||'No track detected';myCurrentTrackId=d.track_id||'';
-    myPrimaryGenre=(d.current_genres&&d.current_genres.length)?d.current_genres[0]:'';
-    $('currentgenres').innerHTML=(d.current_genres&&d.current_genres.length)?d.current_genres.map(g=>`<span class="genre-pill">${safe(g)}</span>`).join(''):'<span class="genre-pill">Genres: awaiting metadata…</span>';
-    if(prevT!==myCurrentTrack||prevG!==myPrimaryGenre){broadcastPresence('PRESENCE');renderListeners();renderChatFeed();}
-    $('trackmeta').textContent=d.is_playing?'Spotify is currently playing this track.':'Playback paused or waiting.';
-    $('playstate').textContent=d.is_playing?'Ⅱ':'▶';
-    $('livePill').classList.toggle('paused',!d.is_playing);
-    $('pillText').textContent=d.is_playing?'LIVE STREAM':'STANDBY';
-    $('eq').classList.toggle('playing',Boolean(d.is_playing));
-    if(d.album_image){$('art').src=d.album_image;$('art').style.display='block';$('artplaceholder').style.display='none';}
-    else{$('art').style.display='none';$('artplaceholder').style.display='grid';}
-    $('progress').style.width=(d.progress_percent||0)+'%';
-    if(d.volume_percent!==null&&d.volume_percent!==undefined){$('volumeSlider').value=d.volume_percent;showVolume(d.volume_percent);}
-
-    const a=await api('/api/dashboard');
-    $('total').textContent=a.total;$('artists').textContent=a.artist_count;$('avgduration').textContent=a.avg_minutes??'—';$('days').textContent=a.days;
-    $('recentmini').innerHTML=a.recent.slice(0,4).map(t=>`<div class="rank"><span>${safe(t.track)} · ${safe(t.artist)}</span><div class="bar"><i style="width:100%"></i></div></div>`).join('')||'<div class="sub">No captured tracks yet.</div>';
-    $('topartists').innerHTML=a.top_artists.map(t=>`<div class="rank"><span>${safe(t.name)}</span><div class="bar"><i style="width:${t.percent}%"></i></div></div>`).join('')||'<div class="sub">No artist insights yet.</div>';
-    $('genres').innerHTML=a.genres.length?a.genres.map(g=>`<div class="genre-row"><span>${safe(g.name)}</span><div class="bar"><i style="width:${g.percent}%"></i></div><span class="genre-count">${g.count}</span></div>`).join(''):'<div class="sub">No iTunes genres yet.</div>';
-    $('genre-note').textContent=a.genre_tracks?`${a.genre_tracks} tracks with genres · ${a.genre_total} tags`:'Genres are looked up from the iTunes catalog.';
-  }catch(e){}
+    if (Array.isArray(s.genres) && s.genres.length) {
+      myPrimaryGenre = s.genres[0].name || '';
+      $('currentgenres').innerHTML = s.genres.slice(0, 4).map(g => `<span class="genre-pill">${escapeHtml(g.name)}</span>`).join('');
+      const maxG = Math.max(1, ...s.genres.map(g => g.count || 1));
+      $('genres').innerHTML = s.genres.slice(0, 6).map(g => `<div class="genre-row"><span>${escapeHtml(g.name)}</span><div class="bar"><i style="width:${Math.round((g.count / maxG) * 100)}%"></i></div><span class="genre-count">${g.count}</span></div>`).join('');
+    }
+    if (Array.isArray(s.recent) && s.recent.length) {
+      $('recentmini').innerHTML = s.recent.slice(0, 5).map(r => `<div class="rank"><span>${escapeHtml(r.track)} — ${escapeHtml(r.artist)}</span><div class="bar"><i style="width:${r.pct || 60}%"></i></div></div>`).join('');
+    }
+    if (Array.isArray(s.topArtists) && s.topArtists.length) {
+      const maxA = Math.max(1, ...s.topArtists.map(a => a.count || 1));
+      $('topartists').innerHTML = s.topArtists.slice(0, 6).map(a => `<div class="rank"><span>${escapeHtml(a.name)}</span><div class="bar"><i style="width:${Math.round((a.count / maxA) * 100)}%"></i></div></div>`).join('');
+    }
+    renderRoster();
+  } catch (_) {}
 }
 
-api('/api/settings').then(s=>{
-  if(s.client_id)$('client').value=s.client_id;
-  if(s.redirect_uri)$('redirectUriDisplay').value=s.redirect_uri;
-}).catch(()=>{});
-renderListeners();connectChatRoom();refresh();setInterval(refresh,2500);
+const savedClientId = localStorage.getItem('spotify_client_id');
+if (savedClientId) $('client').value = savedClientId;
+connectWebSocket();
+refreshState();
+setInterval(refreshState, 5000);
 </script>
 </body>
 </html>
