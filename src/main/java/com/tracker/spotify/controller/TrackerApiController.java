@@ -368,7 +368,9 @@ public class TrackerApiController {
     }
 
     private List<String> lookupGenresForArtist(String artistId, String artistName, String accessToken) {
-        String cacheKey = (artistId != null && !artistId.isBlank()) ? "sp:" + artistId : "it:" + artistName.toLowerCase(Locale.ROOT);
+        String cacheKey = (artistId != null && !artistId.isBlank())
+            ? "sp:" + artistId
+            : "it:" + (artistName == null ? "" : artistName.toLowerCase(Locale.ROOT));
         List<String> cached = ARTIST_GENRE_CACHE.get(cacheKey);
         if (cached != null) return cached;
 
@@ -542,6 +544,7 @@ public class TrackerApiController {
             body.put("albumArt", albumArt);
             body.put("volume", st.volume);
             body.put("progressPct", pct);
+            body.put("genres", genres.stream().map(g -> Map.of("name", g, "count", 1)).toList());
             body.put("status", isPlaying ? "Playing on Spotify" : "Paused on Spotify");
         } catch (Exception ex) {
             body.put("state", "ERROR");
