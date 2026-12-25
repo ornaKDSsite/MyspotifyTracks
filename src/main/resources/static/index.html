@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Spotify Tracker · Atelier Studio</title>
+  <link rel="stylesheet" href="/atelier-layout.css?v=4">
+<style id="atelier-runtime-guard">
+  .track-title, .artist-name, .heading, .roster-title, .logo, .eyebrow {
+    writing-mode: horizontal-tb !important;
+    word-break: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+  .col-left, .col-right, .deck-info, .hero-deck, .glass, .pad {
+    min-width: 0 !important;
+  }
+  @media (max-width: 560px) {
+    #mainLayout.layout, .layout {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+      gap: 6px !important;
+    }
+    .hero-deck {
+      grid-template-columns: minmax(0, 1fr) !important;
+      gap: 8px !important;
+    }
+    .topbar .nav button {
+      padding: 6px 8px !important;
+      font-size: 9.5px !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="aurora"></div>
+<main class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="eyebrow"><span class="pulse-dot"></span> Atelier Studio · Multi-User Cloud · <span id="sessionBadge">SESSION</span></div>
+      <div class="logo">◉ Spotify <small>TRACKER</small></div>
+    </div>
+    <nav class="nav">
+      <button type="button" class="btn-3d active" data-view="Home">⌂ Home</button>
+      <button type="button" class="btn-3d" data-view="Overview">◉ Overview</button>
+      <button type="button" class="btn-3d" data-view="Artists">♬ Artists</button>
+      <button type="button" class="btn-3d" data-view="Library">♫ Songs &amp; History</button>
+    </nav>
+    <div class="top-actions">
+      <button type="button" class="btn-3d action-btn connect" onclick="connectSpotify()">CONNECT</button>
+      <button type="button" class="btn-3d action-btn stop" onclick="stopTracker()">STOP</button>
+      <button type="button" class="btn-3d action-btn reset" onclick="resetSpotify()">RESET</button>
+    </div>
+  </header>
+
+  <section class="layout" id="mainLayout">
+    <div class="col-left">
+      <section class="hero-deck">
+        <div class="art-stage">
+          <div class="vinyl-frame">
+            <img class="art" id="art" alt="Album artwork" style="display:none">
+            <div class="art-placeholder" id="artplaceholder">♫</div>
+          </div>
+          <div class="live-pill paused" id="livePill"><span class="pulse-dot" id="pillDot"></span><span id="pillText">STANDBY</span></div>
+        </div>
+
+        <div class="deck-info">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span class="kicker" id="accountLabel">Now Playing Stream</span>
+            <div class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <h1 class="track-title" id="track">No track detected</h1>
+          <div class="artist-name" id="artist">Waiting for Spotify</div>
+          <div class="track-meta" id="trackmeta">Connect Spotify to see your current track.</div>
+          <div class="genre-pills" id="currentgenres"><span class="genre-pill">Genres: awaiting metadata…</span></div>
+
+          <div class="controls-row">
+            <div class="vol-box">
+              <label for="volumeSlider">PLAYBACK VOLUME <span id="volumeValue">—</span></label>
+              <input id="volumeSlider" type="range" min="0" max="100" value="50" oninput="showVolume(this.value)" onchange="setVolume(this.value)">
+            </div>
+            <button type="button" class="btn-3d action-btn stop" id="playstate" style="width:46px;padding:0" title="Playback status">Ⅱ</button>
+          </div>
+
+          <div class="progress-wrap"><div class="progress"><i id="progress"></i></div></div>
+        </div>
+
+        <div class="deck-foot">
+          <span>PER-SESSION SPOTIFY OAUTH</span>
+          <span>MULTI-USER CLOUD READY</span>
+        </div>
+      </section>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-top"><span>Captures</span><span>♫</span></div><div class="kpi-val" id="total">0</div></div>
+        <div class="kpi"><div class="kpi-top"><span>Artists</span><span>▣</span></div><div class="kpi-val" id="artists">0</div></div>
+        <div class="kpi"><div class="kpi-top"><span>Avg Min</span><span>◉</span></div><div class="kpi-val" id="avgduration">—</div></div>
+        <div class="kpi"><div class="kpi-top"><span>Days</span><span>↗</span></div><div class="kpi-val" id="days">0</div></div>
+      </div>
+
+      <section class="glass pad">
+        <h2 class="heading">Your Recent Tracks</h2>
+        <div class="sub">Latest songs captured in your personal browser session</div>
+        <div class="rows" id="recentmini"><div class="sub">No captured tracks yet.</div></div>
+      </section>
+
+      <section class="glass pad" id="artistsCard" style="display:none">
+        <h2 class="heading">Top Artists</h2>
+        <div class="sub">Most played artists in your session</div>
+        <div class="rows" id="topartists"><div class="sub">Your artist insights will appear here.</div></div>
+      </section>
+    </div>
+
+    <div class="col-right">
+      <section class="glass pad">
+        <div class="roster-head">
+          <div class="roster-title">
+            <span>LISTENING ROSTER</span>
+            <span class="badge-pill" id="listenerCount">1</span>
+          </div>
+          <div class="match-badges" id="matchBadges"></div>
+        </div>
+        <div class="avatars" id="listenerAvatars">
+          <div class="avatar self"><b>YOU</b><small>Session</small></div>
+          <div class="avatar-invite"><b>＋</b><small>Invite</small></div>
+        </div>
+        <div class="roster-note" id="listenerNote">Connected to live presence room.</div>
+      </section>
+
+      <section class="glass pad chat-panel">
+        <div class="chat-top">
+          <div>
+            <h2 class="heading">Track Chat Room</h2>
+            <div class="sub">Track, genre, or global lounge</div>
+          </div>
+          <span class="chat-status" id="chatStatus">CONNECTING</span>
+        </div>
+
+        <div class="switcher" role="tablist">
+          <button type="button" class="btn-3d room-tab active" data-channel="global" onclick="switchChatChannel('global')">🌐 Global</button>
+          <button type="button" class="btn-3d room-tab" data-channel="track" onclick="switchChatChannel('track')">🎵 Track</button>
+          <button type="button" class="btn-3d room-tab" data-channel="genre" onclick="switchChatChannel('genre')">🎸 Genre</button>
+        </div>
+
+        <div class="context-bar">
+          <span id="roomChannelTitle">🌐 Global Lounge</span>
+          <small id="roomChannelMatch">1 online</small>
+        </div>
+
+        <div class="feed-shell">
+          <div class="stage" id="reactionStage"></div>
+          <div class="feed" id="chatFeed"></div>
+        </div>
+
+        <div class="reactions" aria-label="Animated reactions">
+          <button type="button" class="btn-3d react-btn" onclick="triggerReaction('heart','❤️',this)">❤️<span class="cnt" id="rc-heart">0</span></button>
+          <button type="button" class="btn-3d react-btn" onclick="triggerReaction('smile','😄',this)">😄<span class="cnt" id="rc-smile">0</span></button>
+          <button type="button" class="btn-3d react-btn" onclick="triggerReaction('applause','👏',this)">👏<span class="cnt" id="rc-applause">0</span></button>
+          <button type="button" class="btn-3d react-btn" onclick="triggerReaction('party','🥳',this)">🥳<span class="cnt" id="rc-party">0</span></button>
+          <button type="button" class="btn-3d react-btn" onclick="triggerReaction('fireworks','🎆',this)">🎆<span class="cnt" id="rc-fireworks">0</span></button>
+          <button type="button" class="btn-3d react-btn" onclick="triggerReaction('sparkle','✨',this)">✨<span class="cnt" id="rc-sparkle">0</span></button>
+        </div>
+
+        <form class="compose" onsubmit="sendChatMessage(event)">
+          <input id="chatInput" placeholder="Send a message..." disabled>
+          <button type="submit" class="btn-3d send-btn" id="chatSendBtn" disabled>➤</button>
+        </form>
+      </section>
+
+      <section class="glass pad">
+        <h2 class="heading">Music Genres</h2>
+        <div class="sub" id="genre-note">Genres are looked up from the iTunes catalog.</div>
+        <div class="rows" id="genres"><div class="sub">Connect Spotify to build your genre mix.</div></div>
+      </section>
+    </div>
+  </section>
+
+  <section class="glass library" id="libraryPanel">
+    <div class="library-head">
+      <div>
+        <h2 class="heading">Songs &amp; Complete Listening History</h2>
+        <div class="sub">Personal session history or shared room log.</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <div class="mode-switch">
+          <button type="button" class="btn-3d mode-btn active" id="scopeMineBtn" onclick="setHistoryScope('mine')">👤 Mine</button>
+          <button type="button" class="btn-3d mode-btn" id="scopeAllBtn" onclick="setHistoryScope('all')">🌐 All</button>
+        </div>
+        <div class="mode-switch">
+          <button type="button" class="btn-3d mode-btn active" id="modeCardsBtn" onclick="setLibraryMode('cards')">▦ Cards</button>
+          <button type="button" class="btn-3d mode-btn" id="modeTableBtn" onclick="setLibraryMode('table')">☰ Table</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <input class="search" id="librarySearch" placeholder="Search track, artist, or album..." onkeydown="if(event.key==='Enter')loadLibrary(0)">
+      <button type="button" class="btn-3d tool-btn" onclick="loadLibrary(0)">SEARCH</button>
+      <button type="button" class="btn-3d tool-btn export" onclick="exportHistoryCsv()">EXPORT CSV</button>
+    </div>
+
+    <div id="libraryCardsWrap" class="cards-grid"></div>
+    <div id="libraryTableWrap" class="table-wrap" style="display:none">
+      <table>
+        <thead>
+          <tr><th>LISTENER</th><th>TRACK</th><th>ALBUM</th><th>GENRES</th><th>PLAYED AT</th><th>DURATION</th><th>LINK</th></tr>
+        </thead>
+        <tbody id="libraryTableRows"></tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <span id="libraryCount">0 tracks</span>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn-3d tool-btn" id="libPrev" onclick="libraryPage(-1)" disabled>‹ PREV</button>
+        <button type="button" class="btn-3d tool-btn" id="libNext" onclick="libraryPage(1)" disabled>NEXT ›</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="glass settings" id="settingsPanel">
+    <div>
+      <label for="client">SPOTIFY CLIENT ID</label>
+      <input id="client" autocomplete="off" placeholder="Paste your Spotify App Client ID">
+    </div>
+    <div>
+      <label for="redirectUriDisplay">ACTIVE CALLBACK URI</label>
+      <input id="redirectUriDisplay" value="https://myspotifytracks-production-bd12062b.up.railway.app/callback" readonly>
+    </div>
+    <button type="button" class="btn-3d action-btn connect" onclick="saveSettings()">SAVE SETTINGS</button>
+    <div class="sub" style="grid-column:1/-1">Each browser gets its own isolated Spotify OAuth token so you and your friend can connect separate accounts simultaneously.</div>
+  </section>
+
+  <div class="notice" id="notice"></div>
+  <footer class="footer">
+    <div><i class="dot" id="dot"></i><b id="indicator">READY</b> · <span id="status">Ready to connect Spotify.</span></div>
+    <span>Multi-User Session Mode</span>
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+function getBrowserSessionId() {
+  const params = new URLSearchParams(location.search);
+  const urlSession = (params.get('session') || '').trim();
+  if (urlSession) {
+    localStorage.setItem('spotify_tracker_uid', urlSession);
+    localStorage.setItem('atelier_session_id', urlSession);
+    try { history.replaceState({}, '', location.pathname); } catch (_) {}
+    return urlSession;
+  }
+  const storedAtelier = (localStorage.getItem('atelier_session_id') || '').trim();
+  if (storedAtelier) {
+    localStorage.setItem('spotify_tracker_uid', storedAtelier);
+    return storedAtelier;
+  }
+  let uid = (localStorage.getItem('spotify_tracker_uid') || '').trim();
+  if (!uid) {
+    uid = 'usr_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem('spotify_tracker_uid', uid);
+  }
+  localStorage.setItem('atelier_session_id', uid);
+  return uid;
+}
+
+const browserSessionId = getBrowserSessionId();
+const clientId = 'Listener-' + browserSessionId.slice(-4).toUpperCase();
+$('sessionBadge').textContent = clientId;
+
+let currentView = 'Home', libraryMode = 'cards', historyScope = 'mine', libOffset = 0, libTotal = 0;
+const libLimit = 50;
+let stompClient = null, activeChannel = 'global';
+let myDisplayName = clientId;
+let myCurrentTrack = 'No track detected', myCurrentTrackId = '', myPrimaryGenre = '';
+const activePeers = new Map();
+const channelMessages = { global: [], track: [], genre: [] };
+const reactionCounts = { heart: 0, smile: 0, applause: 0, party: 0, fireworks: 0, sparkle: 0 };
+
+function apiHeaders(extra = {}) {
+  return Object.assign({ 'X-Session-Id': browserSessionId }, extra);
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function formatPlayedAt(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function showNotice(msg) {
+  const el = $('notice');
+  if (!msg) { el.classList.remove('show'); el.textContent = ''; return; }
+  el.textContent = msg;
+  el.classList.add('show');
+}
+
+document.querySelectorAll('.nav button').forEach(b => {
+  b.addEventListener('click', () => {
+    currentView = b.dataset.view;
+    document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('active', x === b));
+    const isLib = currentView === 'Library';
+    $('mainLayout').style.display = isLib ? 'none' : '';
+    $('libraryPanel').style.display = isLib ? 'block' : 'none';
+    $('artistsCard').style.display = currentView === 'Artists' ? 'block' : 'none';
+    if (isLib) loadLibrary(0);
+  });
+});
+
+function showVolume(val) {
+  $('volumeValue').textContent = val + '%';
+}
+
+async function setVolume(val) {
+  showVolume(val);
+  try {
+    await fetch('/api/volume', {
+      method: 'POST',
+      headers: apiHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ volume: Number(val) })
+    });
+  } catch (_) {}
+}
+
+function buildDirectSpotifyAuthUrl(clientIdVal) {
+  const redirectUri = 'https://myspotifytracks-production-bd12062b.up.railway.app/callback';
+  const scopes = [
+    'user-read-currently-playing',
+    'user-read-playback-state',
+    'user-modify-playback-state',
+    'user-read-recently-played',
+    'user-read-private',
+    'user-read-email'
+  ].join(' ');
+  const state = encodeURIComponent(browserSessionId);
+  return 'https://accounts.spotify.com/authorize'
+    + '?response_type=code'
+    + '&client_id=' + encodeURIComponent(clientIdVal)
+    + '&scope=' + encodeURIComponent(scopes)
+    + '&redirect_uri=' + encodeURIComponent(redirectUri)
+    + '&state=' + state;
+}
+
+function extractAuthUrlFromPayload(raw, data) {
+  if (data && typeof data === 'object') {
+    const candidate =
+      data.auth_url ||
+      data.authUrl ||
+      data.authorize_url ||
+      data.authorizeUrl ||
+      data.authorization_url ||
+      data.authorizationUrl ||
+      data.url ||
+      data.redirect_url ||
+      data.redirectUrl ||
+      data.login_url ||
+      data.loginUrl;
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+  }
+  const trimmed = (raw || '').trim();
+  if (trimmed.startsWith('https://accounts.spotify.com/') || trimmed.startsWith('http')) {
+    return trimmed;
+  }
+  const match = trimmed.match(/https:\/\/accounts\.spotify\.com\/authorize[^"'\s<>]*/);
+  if (match) return match[0].replace(/\\\//g, '/');
+  return '';
+}
+
+function navigateToAuthUrl(url) {
+  try {
+    window.top.location.href = url;
+  } catch (_) {
+    window.location.assign(url);
+  }
+}
+
+async function connectSpotify() {
+  const inputEl = $('client');
+  const inputVal = ((inputEl && inputEl.value) || '').trim() || (localStorage.getItem('spotify_client_id') || '').trim();
+  if (inputVal) localStorage.setItem('spotify_client_id', inputVal);
+
+  showNotice('');
+  if ($('status')) $('status').textContent = 'Starting Spotify OAuth...';
+  if ($('indicator')) $('indicator').textContent = 'CONNECTING';
+  if ($('dot')) $('dot').className = 'dot CONNECTING';
+
+  const payload = JSON.stringify(inputVal ? { clientId: inputVal, sessionId: browserSessionId } : { sessionId: browserSessionId });
+  const qs = 'sessionId=' + encodeURIComponent(browserSessionId) + (inputVal ? '&clientId=' + encodeURIComponent(inputVal) : '');
+
+  const attempts = [
+    { url: '/api/connect', opts: { method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/json' }), body: payload } },
+    { url: '/api/connect?' + qs, opts: { method: 'GET', headers: apiHeaders() } },
+    { url: '/api/auth/spotify?' + qs, opts: { method: 'GET', headers: apiHeaders() } },
+    { url: '/connect?' + qs, opts: { method: 'GET', headers: apiHeaders() } }
+  ];
+
+  let lastErr = '';
+  for (const attempt of attempts) {
+    try {
+      const res = await fetch(attempt.url, attempt.opts);
+      const raw = (await res.text()).trim();
+      let data = {};
+      try { data = JSON.parse(raw); } catch (_) {}
+
+      if (res.redirected && res.url) {
+        navigateToAuthUrl(res.url);
+        return;
+      }
+
+      const redirectUrl = extractAuthUrlFromPayload(raw, data);
+      if (redirectUrl) {
+        if ($('status')) $('status').textContent = 'Redirecting to Spotify...';
+        navigateToAuthUrl(redirectUrl);
+        return;
+      }
+
+      if (res.ok && data.connected) {
+        refreshState();
+        return;
+      }
+
+      if (res.status === 404 || res.status === 405) {
+        lastErr = `HTTP ${res.status} on ${attempt.url}`;
+        continue;
+      }
+
+      const msg = data.error || data.message || data.detail || raw.slice(0, 220) || `HTTP ${res.status}`;
+      showNotice(`Spotify connect failed: ${msg}`);
+      if ($('status')) $('status').textContent = msg;
+      if ($('dot')) $('dot').className = 'dot ERROR';
+      return;
+    } catch (e) {
+      lastErr = e && e.message ? e.message : String(e);
+    }
+  }
+
+  if (inputVal && /^[a-zA-Z0-9]{16,64}$/.test(inputVal)) {
+    const directUrl = buildDirectSpotifyAuthUrl(inputVal);
+    if ($('status')) $('status').textContent = 'Redirecting to Spotify...';
+    navigateToAuthUrl(directUrl);
+    return;
+  }
+
+  const fallbackMsg = 'CONNECT did not get an auth URL from the server (' + (lastErr || 'no route matched') + '). Paste your Spotify Client ID in Settings and click SAVE SETTINGS, then retry.';
+  showNotice(fallbackMsg);
+  if ($('status')) $('status').textContent = fallbackMsg;
+  if ($('dot')) $('dot').className = 'dot ERROR';
+}
+
+async function stopTracker() {
+  await fetch('/api/stop', { method: 'POST', headers: apiHeaders() }).catch(() => {});
+  refreshState();
+}
+
+async function resetSpotify() {
+  await fetch('/api/reset', { method: 'POST', headers: apiHeaders() }).catch(() => {});
+  refreshState();
+}
+
+async function saveSettings() {
+  const val = ($('client').value || '').trim();
+  if (!val) { showNotice('Please enter a Spotify Client ID first.'); return; }
+  localStorage.setItem('spotify_client_id', val);
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: apiHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ clientId: val })
+    });
+    const data = await res.json();
+    showNotice(data.error || 'Settings saved.');
+  } catch (e) {
+    showNotice('Could not save settings: ' + e.message);
+  }
+}
+
+function setHistoryScope(scope) {
+  historyScope = scope;
+  $('scopeMineBtn').classList.toggle('active', scope === 'mine');
+  $('scopeAllBtn').classList.toggle('active', scope === 'all');
+  loadLibrary(0);
+}
+
+function setLibraryMode(mode) {
+  libraryMode = mode;
+  $('modeCardsBtn').classList.toggle('active', mode === 'cards');
+  $('modeTableBtn').classList.toggle('active', mode === 'table');
+  $('libraryCardsWrap').style.display = mode === 'cards' ? 'grid' : 'none';
+  $('libraryTableWrap').style.display = mode === 'table' ? 'block' : 'none';
+  loadLibrary(libOffset);
+}
+
+function libraryPage(delta) {
+  const next = Math.max(0, Math.min(Math.max(0, libTotal - libLimit), libOffset + delta * libLimit));
+  loadLibrary(next);
+}
+
+async function exportHistoryCsv() {
+  try {
+    const res = await fetch(`/api/history.csv?scope=${historyScope}`, { headers: apiHeaders() });
+    if (res.ok) {
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'spotify-history.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      return;
+    }
+  } catch (_) {}
+  location.href = '/api/history.csv';
+}
+
+async function loadLibrary(offset = 0) {
+  libOffset = offset;
+  const qRaw = ($('librarySearch').value || '').trim();
+  const q = encodeURIComponent(qRaw);
+  const url = `/api/history?offset=${libOffset}&limit=${libLimit}&scope=${historyScope}&q=${q}`;
+  $('libraryCardsWrap').innerHTML = '<div class="sub">Loading listening history…</div>';
+  $('libraryTableRows').innerHTML = '<tr><td colspan="7">Loading listening history…</td></tr>';
+  try {
+    const res = await fetch(url, { headers: apiHeaders() });
+    if (!res.ok) {
+      const errMsg = `Could not load history (HTTP ${res.status}). Click RESET then CONNECT to refresh permissions.`;
+      $('libraryCardsWrap').innerHTML = `<div class="sub">${escapeHtml(errMsg)}</div>`;
+      $('libraryTableRows').innerHTML = `<tr><td colspan="7">${escapeHtml(errMsg)}</td></tr>`;
+      return;
+    }
+    const data = await res.json();
+    let items = data.items || data.tracks || [];
+    if (qRaw) {
+      const needle = qRaw.toLowerCase();
+      items = items.filter(it =>
+        String(it.track || it.name || '').toLowerCase().includes(needle) ||
+        String(it.artist || '').toLowerCase().includes(needle) ||
+        String(it.album || '').toLowerCase().includes(needle)
+      );
+    }
+    libTotal = qRaw ? items.length : (data.total ?? items.length);
+    $('libraryCount').textContent = `${libTotal} tracks`;
+    $('libPrev').disabled = libOffset <= 0;
+    $('libNext').disabled = libOffset + libLimit >= libTotal;
+
+    if (libraryMode === 'cards') {
+      $('libraryCardsWrap').innerHTML = items.length ? items.map(it => `
+        <div class="song-card">
+          ${it.albumArt ? `<img class="song-art" src="${escapeHtml(it.albumArt)}" alt="">` : `<div class="song-art">♫</div>`}
+          <div class="song-meta">
+            <strong>${escapeHtml(it.track || it.name || 'Unknown')}</strong>
+            <small>${escapeHtml(it.artist || '')}${it.album ? ' · ' + escapeHtml(it.album) : ''}</small>
+            <small class="date">${escapeHtml(formatPlayedAt(it.playedAt))}</small>
+          </div>
+          ${it.url ? `<a class="open-link" href="${escapeHtml(it.url)}" target="_blank" rel="noopener">OPEN</a>` : ''}
+        </div>
+      `).join('') : '<div class="sub">No tracks found yet. Play a song on Spotify or click CONNECT first.</div>';
+    } else {
+      $('libraryTableRows').innerHTML = items.length ? items.map(it => `
+        <tr>
+          <td>${escapeHtml(it.listener || clientId)}</td>
+          <td>${escapeHtml(it.track || it.name || '')} — ${escapeHtml(it.artist || '')}</td>
+          <td>${escapeHtml(it.album || '')}</td>
+          <td>${escapeHtml(Array.isArray(it.genres) ? it.genres.join(', ') : (it.genres || ''))}</td>
+          <td>${escapeHtml(formatPlayedAt(it.playedAt))}</td>
+          <td>${escapeHtml(it.duration || '—')}</td>
+          <td>${it.url ? `<a class="open-link" href="${escapeHtml(it.url)}" target="_blank" rel="noopener">OPEN</a>` : '—'}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="7">No tracks found yet.</td></tr>';
+    }
+  } catch (e) {
+    const errMsg = 'History error: ' + (e && e.message ? e.message : String(e));
+    $('libraryCardsWrap').innerHTML = `<div class="sub">${escapeHtml(errMsg)}</div>`;
+    $('libraryTableRows').innerHTML = `<tr><td colspan="7">${escapeHtml(errMsg)}</td></tr>`;
+  }
+}
+
+function renderRoster() {
+  const peers = Array.from(activePeers.values());
+  const all = [{ sessionId: browserSessionId, name: myDisplayName, track: myCurrentTrack, trackId: myCurrentTrackId, genre: myPrimaryGenre, self: true }, ...peers];
+  $('listenerCount').textContent = String(all.length);
+  $('roomChannelMatch').textContent = `${all.length} online`;
+
+  const sameTrackCount = peers.filter(p => myCurrentTrackId && p.trackId === myCurrentTrackId).length;
+  const sameGenreCount = peers.filter(p => myPrimaryGenre && p.genre === myPrimaryGenre).length;
+  const badges = [];
+  if (sameTrackCount) badges.push(`<span class="match-badge track">${sameTrackCount} same track</span>`);
+  if (sameGenreCount) badges.push(`<span class="match-badge genre">${sameGenreCount} same genre</span>`);
+  $('matchBadges').innerHTML = badges.join('');
+
+  $('listenerAvatars').innerHTML = all.map(u => {
+    const cls = ['avatar', u.self ? 'self' : 'peer'];
+    if (!u.self && myCurrentTrackId && u.trackId === myCurrentTrackId) cls.push('same-track');
+    else if (!u.self && myPrimaryGenre && u.genre === myPrimaryGenre) cls.push('same-genre');
+    return `<div class="${cls.join(' ')}" title="${escapeHtml(u.track || '')}"><b>${escapeHtml((u.name || 'User').slice(0, 8))}</b><small>${escapeHtml((u.track || 'Idle').slice(0, 12))}</small>${u.self ? '<span class="avatar-tag">YOU</span>' : ''}</div>`;
+  }).join('') + '<div class="avatar-invite"><b>＋</b><small>Invite</small></div>';
+}
+
+function switchChatChannel(ch) {
+  activeChannel = ch;
+  document.querySelectorAll('.room-tab').forEach(b => b.classList.toggle('active', b.dataset.channel === ch));
+  const labels = {
+    global: '🌐 Global Lounge',
+    track: myCurrentTrack ? `🎵 ${myCurrentTrack}` : '🎵 Same Track',
+    genre: myPrimaryGenre ? `🎸 ${myPrimaryGenre}` : '🎸 Same Genre'
+  };
+  $('roomChannelTitle').textContent = labels[ch] || '🌐 Global Lounge';
+  renderMessages();
+}
+
+function renderMessages() {
+  const list = channelMessages[activeChannel] || [];
+  $('chatFeed').innerHTML = list.map(m => {
+    if (m.system) return `<div class="msg sys">${escapeHtml(m.text)}</div>`;
+    const mine = m.sessionId === browserSessionId;
+    return `<div class="msg ${mine ? 'mine' : ''}"><div class="msg-meta"><b>${escapeHtml(m.sender || 'Listener')}</b><span>${escapeHtml(m.time || '')}</span></div><div>${escapeHtml(m.text)}</div></div>`;
+  }).join('');
+  $('chatFeed').scrollTop = $('chatFeed').scrollHeight;
+}
+
+function appendMessage(channel, msg) {
+  const ch = channelMessages[channel] ? channel : 'global';
+  channelMessages[ch].push(msg);
+  if (ch === activeChannel) renderMessages();
+}
+
+function sendChatMessage(ev) {
+  ev.preventDefault();
+  const input = $('chatInput');
+  const text = (input.value || '').trim();
+  if (!text || !stompClient || !stompClient.connected) return;
+  stompClient.send('/app/chat.send', {}, JSON.stringify({
+    sessionId: browserSessionId,
+    sender: myDisplayName,
+    channel: activeChannel,
+    text
+  }));
+  input.value = '';
+}
+
+function spawnFloatEmoji(emoji) {
+  const stage = $('reactionStage');
+  const el = document.createElement('div');
+  el.className = 'float-emoji';
+  el.textContent = emoji;
+  el.style.left = (12 + Math.random() * 76) + '%';
+  stage.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+function triggerReaction(key, emoji, btn) {
+  if (btn) { btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); }
+  spawnFloatEmoji(emoji);
+  if (stompClient && stompClient.connected) {
+    stompClient.send('/app/reaction.send', {}, JSON.stringify({
+      sessionId: browserSessionId,
+      channel: activeChannel,
+      reaction: key,
+      emoji
+    }));
+  }
+}
+
+function connectWebSocket() {
+  if (typeof SockJS === 'undefined' || typeof Stomp === 'undefined') return;
+  const sock = new SockJS('/ws');
+  stompClient = Stomp.over(sock);
+  stompClient.debug = null;
+  stompClient.connect({}, () => {
+    $('chatStatus').textContent = 'LIVE';
+    $('chatStatus').classList.add('live');
+    $('chatInput').disabled = false;
+    $('chatSendBtn').disabled = false;
+
+    stompClient.subscribe('/topic/chat', frame => {
+      const m = JSON.parse(frame.body);
+      appendMessage(m.channel || 'global', m);
+    });
+    stompClient.subscribe('/topic/presence', frame => {
+      const p = JSON.parse(frame.body);
+      if (!p.sessionId || p.sessionId === browserSessionId) return;
+      if (p.left) activePeers.delete(p.sessionId);
+      else activePeers.set(p.sessionId, p);
+      renderRoster();
+    });
+    stompClient.subscribe('/topic/reactions', frame => {
+      const r = JSON.parse(frame.body);
+      if (r.reaction && reactionCounts[r.reaction] !== undefined) {
+        reactionCounts[r.reaction] += 1;
+        const cntEl = $('rc-' + r.reaction);
+        if (cntEl) cntEl.textContent = String(reactionCounts[r.reaction]);
+      }
+      if (r.emoji) spawnFloatEmoji(r.emoji);
+    });
+    stompClient.send('/app/presence.join', {}, JSON.stringify({
+      sessionId: browserSessionId,
+      name: myDisplayName,
+      track: myCurrentTrack,
+      trackId: myCurrentTrackId,
+      genre: myPrimaryGenre
+    }));
+  }, () => {
+    $('chatStatus').textContent = 'OFFLINE';
+    $('chatStatus').classList.remove('live');
+    $('chatInput').disabled = true;
+    $('chatSendBtn').disabled = true;
+    setTimeout(connectWebSocket, 30000);
+  });
+}
+
+let state404Count = 0;
+async function refreshState() {
+  try {
+    const res = await fetch('/api/state', { headers: apiHeaders() });
+    if (res.status === 404) {
+      state404Count += 1;
+      if ($('indicator')) $('indicator').textContent = 'API 404';
+      if ($('dot')) $('dot').className = 'dot ERROR';
+      if (state404Count === 1) {
+        showNotice('Backend routes (/api/state, /ws) returned 404 on Railway. Check that your Spring Boot Java controller is deployed and not overridden by a static-only build.');
+      }
+      return;
+    }
+    if (!res.ok) return;
+    state404Count = 0;
+    const s = await res.json();
+    const state = s.state || 'READY';
+    $('dot').className = 'dot ' + state;
+    $('indicator').textContent = state;
+    if (s.status && !($('status').textContent || '').startsWith('Redirecting')) {
+      $('status').textContent = s.status;
+    }
+    if (s.clientId && !$('client').value) $('client').value = s.clientId;
+    if (s.userName) { myDisplayName = s.userName; $('accountLabel').textContent = s.userName + ' · Now Playing'; }
+    if (s.track) { myCurrentTrack = s.track; $('track').textContent = s.track; }
+    if (s.trackId) myCurrentTrackId = s.trackId;
+    if (s.artist) $('artist').textContent = s.artist;
+    if (s.album) $('trackmeta').textContent = s.album;
+    if (s.albumArt) { $('art').src = s.albumArt; $('art').style.display = 'block'; $('artplaceholder').style.display = 'none'; }
+    const playing = Boolean(s.playing);
+    $('livePill').classList.toggle('paused', !playing);
+    $('pillText').textContent = playing ? 'LIVE' : 'STANDBY';
+    $('eq').classList.toggle('playing', playing);
+    if (typeof s.volume === 'number') { $('volumeSlider').value = s.volume; showVolume(s.volume); }
+    if (s.progressPct !== undefined) $('progress').style.width = s.progressPct + '%';
+    if (s.stats) {
+      $('total').textContent = s.stats.total ?? 0;
+      $('artists').textContent = s.stats.artists ?? 0;
+      $('avgduration').textContent = s.stats.avgMinutes ?? '—';
+      $('days').textContent = s.stats.days ?? 0;
+    }
+    if (Array.isArray(s.genres) && s.genres.length) {
+      myPrimaryGenre = s.genres[0].name || '';
+      $('currentgenres').innerHTML = s.genres.slice(0, 4).map(g => `<span class="genre-pill">${escapeHtml(g.name)}</span>`).join('');
+      const maxG = Math.max(1, ...s.genres.map(g => g.count || 1));
+      $('genres').innerHTML = s.genres.slice(0, 6).map(g => `<div class="genre-row"><span>${escapeHtml(g.name)}</span><div class="bar"><i style="width:${Math.round((g.count / maxG) * 100)}%"></i></div><span class="genre-count">${g.count}</span></div>`).join('');
+    }
+    if (Array.isArray(s.recent) && s.recent.length) {
+      $('recentmini').innerHTML = s.recent.slice(0, 5).map(r => `<div class="rank"><span>${escapeHtml(r.track)} — ${escapeHtml(r.artist)}</span><div class="bar"><i style="width:${r.pct || 60}%"></i></div></div>`).join('');
+    }
+    if (Array.isArray(s.topArtists) && s.topArtists.length) {
+      const maxA = Math.max(1, ...s.topArtists.map(a => a.count || 1));
+      $('topartists').innerHTML = s.topArtists.slice(0, 6).map(a => `<div class="rank"><span>${escapeHtml(a.name)}</span><div class="bar"><i style="width:${Math.round((a.count / maxA) * 100)}%"></i></div></div>`).join('');
+    }
+    if (currentView === 'Library' && libTotal === 0) {
+      loadLibrary(0);
+    }
+    renderRoster();
+  } catch (_) {}
+}
+
+const savedClientId = localStorage.getItem('spotify_client_id');
+if (savedClientId) $('client').value = savedClientId;
+connectWebSocket();
+refreshState();
+setInterval(refreshState, 5000);
+</script>
+</body>
+</html>
