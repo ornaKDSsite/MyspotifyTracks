@@ -709,10 +709,18 @@ function connectWebSocket() {
     $('chatInput').disabled = false;
     $('chatSendBtn').disabled = false;
 
-    stompClient.subscribe('/topic/chat', frame => {
+    const handleChatFrame = frame => {
       const m = JSON.parse(frame.body);
+      if (!m.time && m.timestamp) {
+        const d = new Date(m.timestamp);
+        if (!Number.isNaN(d.getTime())) {
+          m.time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+      }
       appendMessage(m.channel || 'global', m);
-    });
+    };
+    stompClient.subscribe('/topic/chat', handleChatFrame);
+    stompClient.subscribe('/topic/room', handleChatFrame);
     stompClient.subscribe('/topic/presence', frame => {
       const p = JSON.parse(frame.body);
       if (!p.sessionId || p.sessionId === browserSessionId) return;
