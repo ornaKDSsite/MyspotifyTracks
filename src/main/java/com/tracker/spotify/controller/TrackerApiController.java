@@ -8,10 +8,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -20,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -41,10 +44,20 @@ public class TrackerApiController {
     private static final String DEFAULT_REDIRECT_URI =
         "https://myspotifytracks-production-bd12062b.up.railway.app/callback";
 
+    private static final long CURRENT_PLAYING_CACHE_MS = 6_000L;
+    private static final long RECENTLY_PLAYED_CACHE_MS = 60_000L;
+    private static final long DEFAULT_429_BACKOFF_SEC = 30L;
+    private static final long MAX_429_BACKOFF_SEC = 900L;
+
     private static final Map<String, SessionState> SESSIONS = new ConcurrentHashMap<>();
     private static final Map<String, List<String>> ARTIST_GENRE_CACHE = new ConcurrentHashMap<>();
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .build();
+
+    private static final AtomicLong GLOBAL_RATE_LIMITED_UNTIL_MS = new AtomicLong(0L);
+    private static volatile String lastSpotifyErrorSummary = "";
 
     private static class SessionState {
         volatile String clientId = "";
@@ -56,6 +69,15 @@ public class TrackerApiController {
         volatile String lastTrackId = "";
         volatile String status = "Click CONNECT to authorize Spotify.";
         final Deque<Map<String, Object>> history = new ArrayDeque<>();
+
+        volatile long rateLimitedUntilMs = 0L;
+        volatile long lastRetryAfterSec = 0L;
+        volatile String lastErrorBody = "";
+
+        volatile long lastCurrentlyPlayingFetchMs = 0L;
+        volatile Map<String, Object> cachedNowPlayingFields = null;
+
+        volatile long lastRecentlyPlayedFetchMs = 0L;
     }
 
     public static void storeTokenForSession(String sessionId, String accessToken) {
@@ -73,6 +95,7 @@ public class TrackerApiController {
             st.refreshToken = refreshToken;
         }
         st.stopped = false;
+        st.rateLimitedUntilMs = 0L;
         st.status = st.connected ? "Connected to Spotify." : "Awaiting token.";
     }
 
@@ -88,17 +111,76 @@ public class TrackerApiController {
         return SESSIONS.computeIfAbsent(key, k -> new SessionState());
     }
 
+    private long effectiveCooldownUntilMs(SessionState st) {
+        return Math.max(st.rateLimitedUntilMs, GLOBAL_RATE_LIMITED_UNTIL_MS.get());
+    }
+
+    private long parseRetryAfterSeconds(HttpResponse<?> resp) {
+        String raw = resp.headers().firstValue("Retry-After").orElse("").trim();
+        if (raw.isEmpty()) {
+            return DEFAULT_429_BACKOFF_SEC;
+        }
+        try {
+            long sec = Long.parseLong(raw);
+            return Math.max(1L, Math.min(MAX_429_BACKOFF_SEC, sec));
+        } catch (NumberFormatException ignored) {
+        }
+        try {
+            ZonedDateTime target = ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME);
+            long diffSec = Duration.between(Instant.now(), target.toInstant()).getSeconds();
+            return Math.max(1L, Math.min(MAX_429_BACKOFF_SEC, diffSec));
+        } catch (Exception ignored) {
+        }
+        return DEFAULT_429_BACKOFF_SEC;
+    }
+
+    private void recordRateLimit(SessionState st, String endpoint, HttpResponse<String> resp) {
+        long retrySec = parseRetryAfterSeconds(resp);
+        long nowMs = System.currentTimeMillis();
+        long untilMs = nowMs + retrySec * 1_000L;
+        String body = resp.body() == null ? "" : resp.body().trim();
+        if (body.length() > 600) {
+            body = body.substring(0, 600) + "...";
+        }
+        String retryHeader = resp.headers().firstValue("Retry-After").orElse("<none>");
+
+        if (st != null) {
+            st.lastRetryAfterSec = retrySec;
+            st.lastErrorBody = body;
+            st.rateLimitedUntilMs = Math.max(st.rateLimitedUntilMs, untilMs);
+        }
+        GLOBAL_RATE_LIMITED_UNTIL_MS.accumulateAndGet(untilMs, Math::max);
+        lastSpotifyErrorSummary = "HTTP 429 on " + endpoint + " (Retry-After=" + retryHeader + ", backoff=" + retrySec + "s)";
+
+        System.err.println("[SPOTIFY-429] endpoint=" + endpoint
+            + " status=" + resp.statusCode()
+            + " retryAfterHeader=" + retryHeader
+            + " backoffSec=" + retrySec
+            + " body=" + body);
+    }
+
     @GetMapping("/state")
     public ResponseEntity<Map<String, Object>> getState(
             @RequestHeader(value = "X-Session-Id", required = false) String sessionId) {
         String key = (sessionId != null && !sessionId.isBlank()) ? sessionId : "default";
         SessionState st = resolveSession(key);
+        long nowMs = System.currentTimeMillis();
 
         if (!st.stopped && st.accessToken != null && !st.accessToken.isBlank()) {
+            boolean historyEmpty;
             synchronized (st.history) {
-                if (st.history.isEmpty()) {
-                    for (Map<String, Object> item : fetchRecentlyPlayedFromSpotify(st.accessToken)) {
-                        st.history.addLast(item);
+                historyEmpty = st.history.isEmpty();
+            }
+            boolean cooldownActive = nowMs < effectiveCooldownUntilMs(st);
+            boolean recentlyPlayedStale = (nowMs - st.lastRecentlyPlayedFetchMs) > RECENTLY_PLAYED_CACHE_MS;
+            if (!cooldownActive && (historyEmpty || recentlyPlayedStale)) {
+                List<Map<String, Object>> fetched = fetchRecentlyPlayedFromSpotify(st, st.accessToken);
+                if (!fetched.isEmpty()) {
+                    synchronized (st.history) {
+                        st.history.clear();
+                        for (Map<String, Object> item : fetched) {
+                            st.history.addLast(item);
+                        }
                     }
                 }
             }
@@ -147,6 +229,9 @@ public class TrackerApiController {
         stats.put("avgMinutes", "—");
         stats.put("days", recentList.isEmpty() ? 0 : 1);
 
+        long cooldownUntil = effectiveCooldownUntilMs(st);
+        long remainingSec = Math.max(0L, (cooldownUntil - nowMs + 999L) / 1_000L);
+
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sessionId", key);
         body.put("clientId", st.clientId);
@@ -158,6 +243,9 @@ public class TrackerApiController {
         body.put("genres", genres);
         body.put("recent", recentList);
         body.put("topArtists", topArtists);
+        body.put("rateLimited", remainingSec > 0);
+        body.put("retryAfterSeconds", remainingSec);
+        body.put("lastSpotifyError", st.lastErrorBody.isEmpty() ? lastSpotifyErrorSummary : st.lastErrorBody);
         body.put("timestamp", Instant.now().toString());
 
         if (st.stopped) {
@@ -168,7 +256,7 @@ public class TrackerApiController {
         }
 
         if (st.accessToken != null && !st.accessToken.isBlank()) {
-            populateCurrentlyPlaying(st, body);
+            populateCurrentlyPlaying(st, body, nowMs, cooldownUntil);
         } else {
             body.put("state", "READY");
             body.put("playing", false);
@@ -228,7 +316,8 @@ public class TrackerApiController {
 
         boolean spotifySynced = false;
         String spotifyError = "";
-        if (st.accessToken != null && !st.accessToken.isBlank()) {
+        if (st.accessToken != null && !st.accessToken.isBlank()
+                && System.currentTimeMillis() >= effectiveCooldownUntilMs(st)) {
             try {
                 HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.spotify.com/v1/me/player/volume?volume_percent=" + volume))
@@ -238,6 +327,9 @@ public class TrackerApiController {
                 HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
                 if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
                     spotifySynced = true;
+                } else if (resp.statusCode() == 429) {
+                    recordRateLimit(st, "/v1/me/player/volume", resp);
+                    spotifyError = "HTTP 429 (Retry-After " + st.lastRetryAfterSec + "s)";
                 } else {
                     spotifyError = "HTTP " + resp.statusCode();
                 }
@@ -295,8 +387,9 @@ public class TrackerApiController {
                 all = new ArrayList<>(st.history);
             }
         }
-        if (all.isEmpty() && st.accessToken != null && !st.accessToken.isBlank()) {
-            all = fetchRecentlyPlayedFromSpotify(st.accessToken);
+        if (all.isEmpty() && st.accessToken != null && !st.accessToken.isBlank()
+                && System.currentTimeMillis() >= effectiveCooldownUntilMs(st)) {
+            all = fetchRecentlyPlayedFromSpotify(st, st.accessToken);
             synchronized (st.history) {
                 if (st.history.isEmpty()) {
                     for (Map<String, Object> item : all) {
@@ -338,27 +431,30 @@ public class TrackerApiController {
         synchronized (st.history) {
             all = new ArrayList<>(st.history);
         }
-        if (all.isEmpty() && st.accessToken != null && !st.accessToken.isBlank()) {
-            all = fetchRecentlyPlayedFromSpotify(st.accessToken);
+        if (all.isEmpty() && st.accessToken != null && !st.accessToken.isBlank()
+                && System.currentTimeMillis() >= effectiveCooldownUntilMs(st)) {
+            all = fetchRecentlyPlayedFromSpotify(st, st.accessToken);
         }
-        StringBuilder sb = new StringBuilder("Track,Artist,Album,Played At,Duration,URL\n");
+        StringBuilder sb = new StringBuilder("Track,Artist,Album,Played At,Duration,URL
+");
         for (Map<String, Object> r : all) {
             sb.append(csvCell(r.get("track"))).append(',')
               .append(csvCell(r.get("artist"))).append(',')
               .append(csvCell(r.get("album"))).append(',')
               .append(csvCell(r.get("playedAt"))).append(',')
               .append(csvCell(r.get("duration"))).append(',')
-              .append(csvCell(r.get("url"))).append('\n');
+              .append(csvCell(r.get("url"))).append('
+');
         }
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"spotify-history.csv\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename="spotify-history.csv"")
             .contentType(MediaType.parseMediaType("text/csv; charset=utf-8"))
             .body(sb.toString());
     }
 
     private String csvCell(Object v) {
         String s = v == null ? "" : String.valueOf(v);
-        return "\"" + s.replace("\"", "\"\"") + "\"";
+        return """ + s.replace(""", """") + """;
     }
 
     private String formatDuration(long ms) {
@@ -367,14 +463,15 @@ public class TrackerApiController {
         return (totalSec / 60) + ":" + String.format(Locale.ROOT, "%02d", totalSec % 60);
     }
 
-    private List<String> lookupGenresForArtist(String artistId, String artistName, String accessToken) {
+    private List<String> lookupGenresForArtist(SessionState st, String artistId, String artistName, String accessToken) {
         String cacheKey = (artistId != null && !artistId.isBlank())
             ? "sp:" + artistId
             : "it:" + (artistName == null ? "" : artistName.toLowerCase(Locale.ROOT));
         List<String> cached = ARTIST_GENRE_CACHE.get(cacheKey);
         if (cached != null) return cached;
 
-        if (artistId != null && !artistId.isBlank() && accessToken != null && !accessToken.isBlank()) {
+        if (artistId != null && !artistId.isBlank() && accessToken != null && !accessToken.isBlank()
+                && System.currentTimeMillis() >= effectiveCooldownUntilMs(st)) {
             try {
                 HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.spotify.com/v1/artists/" + urlEncode(artistId)))
@@ -382,7 +479,9 @@ public class TrackerApiController {
                     .GET()
                     .build();
                 HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                if (resp.statusCode() == 429) {
+                    recordRateLimit(st, "/v1/artists/" + artistId, resp);
+                } else if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
                     JsonNode gNode = MAPPER.readTree(resp.body()).path("genres");
                     if (gNode.isArray() && gNode.size() > 0) {
                         List<String> out = new ArrayList<>();
@@ -427,7 +526,8 @@ public class TrackerApiController {
         return List.of();
     }
 
-    private List<Map<String, Object>> fetchRecentlyPlayedFromSpotify(String accessToken) {
+    private List<Map<String, Object>> fetchRecentlyPlayedFromSpotify(SessionState st, String accessToken) {
+        st.lastRecentlyPlayedFetchMs = System.currentTimeMillis();
         try {
             HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create("https://api.spotify.com/v1/me/player/recently-played?limit=50"))
@@ -435,7 +535,12 @@ public class TrackerApiController {
                 .GET()
                 .build();
             HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 429) {
+                recordRateLimit(st, "/v1/me/player/recently-played", resp);
+                return List.of();
+            }
             if (resp.statusCode() >= 400) {
+                System.err.println("[SPOTIFY-ERR] recently-played status=" + resp.statusCode() + " body=" + resp.body());
                 return List.of();
             }
             JsonNode items = MAPPER.readTree(resp.body()).path("items");
@@ -448,7 +553,7 @@ public class TrackerApiController {
                     String artistName = artists.isArray() && artists.size() > 0
                         ? artists.get(0).path("name").asText("Unknown artist")
                         : "Unknown artist";
-                    List<String> genres = lookupGenresForArtist(artistId, artistName, accessToken);
+                    List<String> genres = lookupGenresForArtist(st, artistId, artistName, accessToken);
 
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("track", track.path("name").asText("Unknown track"));
@@ -470,7 +575,31 @@ public class TrackerApiController {
         }
     }
 
-    private void populateCurrentlyPlaying(SessionState st, Map<String, Object> body) {
+    private void applyCachedNowPlaying(SessionState st, Map<String, Object> body, long remainingSec, boolean isRateLimited) {
+        Map<String, Object> cached = st.cachedNowPlayingFields;
+        if (cached != null) {
+            body.putAll(cached);
+        }
+        if (isRateLimited) {
+            body.put("state", "RATE_LIMITED");
+            body.put("rateLimited", true);
+            body.put("retryAfterSeconds", remainingSec);
+            body.put("status", "Spotify rate limit active — retrying in " + remainingSec + "s (cached view).");
+        }
+    }
+
+    private void populateCurrentlyPlaying(SessionState st, Map<String, Object> body, long nowMs, long cooldownUntilMs) {
+        if (nowMs < cooldownUntilMs) {
+            long remainingSec = Math.max(1L, (cooldownUntilMs - nowMs + 999L) / 1_000L);
+            applyCachedNowPlaying(st, body, remainingSec, true);
+            return;
+        }
+        if (st.cachedNowPlayingFields != null && (nowMs - st.lastCurrentlyPlayingFetchMs) < CURRENT_PLAYING_CACHE_MS) {
+            body.putAll(st.cachedNowPlayingFields);
+            return;
+        }
+
+        st.lastCurrentlyPlayingFetchMs = nowMs;
         try {
             HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create("https://api.spotify.com/v1/me/player/currently-playing"))
@@ -479,12 +608,22 @@ public class TrackerApiController {
                 .build();
             HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() == 204 || resp.body() == null || resp.body().isBlank()) {
-                body.put("state", "CONNECTED");
-                body.put("playing", false);
-                body.put("status", "Connected to Spotify. No active track playing right now.");
+                Map<String, Object> snapshot = new LinkedHashMap<>();
+                snapshot.put("state", "CONNECTED");
+                snapshot.put("playing", false);
+                snapshot.put("status", "Connected to Spotify. No active track playing right now.");
+                st.cachedNowPlayingFields = snapshot;
+                body.putAll(snapshot);
+                return;
+            }
+            if (resp.statusCode() == 429) {
+                recordRateLimit(st, "/v1/me/player/currently-playing", resp);
+                long remainingSec = Math.max(1L, (effectiveCooldownUntilMs(st) - System.currentTimeMillis() + 999L) / 1_000L);
+                applyCachedNowPlaying(st, body, remainingSec, true);
                 return;
             }
             if (resp.statusCode() >= 400) {
+                System.err.println("[SPOTIFY-ERR] currently-playing status=" + resp.statusCode() + " body=" + resp.body());
                 body.put("state", "ERROR");
                 body.put("playing", false);
                 body.put("status", "Spotify API returned HTTP " + resp.statusCode() + ".");
@@ -514,7 +653,7 @@ public class TrackerApiController {
                 st.volume = deviceVol.asInt(st.volume);
             }
 
-            List<String> genres = lookupGenresForArtist(artistId, artistName, st.accessToken);
+            List<String> genres = lookupGenresForArtist(st, artistId, artistName, st.accessToken);
 
             if (!trackId.isBlank() && !trackId.equals(st.lastTrackId)) {
                 st.lastTrackId = trackId;
@@ -535,17 +674,20 @@ public class TrackerApiController {
                 }
             }
 
-            body.put("state", isPlaying ? "LIVE" : "PAUSED");
-            body.put("playing", isPlaying);
-            body.put("track", trackName);
-            body.put("trackId", trackId);
-            body.put("artist", artistName);
-            body.put("album", albumName);
-            body.put("albumArt", albumArt);
-            body.put("volume", st.volume);
-            body.put("progressPct", pct);
-            body.put("genres", genres.stream().map(g -> Map.of("name", g, "count", 1)).toList());
-            body.put("status", isPlaying ? "Playing on Spotify" : "Paused on Spotify");
+            Map<String, Object> snapshot = new LinkedHashMap<>();
+            snapshot.put("state", isPlaying ? "LIVE" : "PAUSED");
+            snapshot.put("playing", isPlaying);
+            snapshot.put("track", trackName);
+            snapshot.put("trackId", trackId);
+            snapshot.put("artist", artistName);
+            snapshot.put("album", albumName);
+            snapshot.put("albumArt", albumArt);
+            snapshot.put("volume", st.volume);
+            snapshot.put("progressPct", pct);
+            snapshot.put("genres", genres.stream().map(g -> Map.of("name", g, "count", 1)).toList());
+            snapshot.put("status", isPlaying ? "Playing on Spotify" : "Paused on Spotify");
+            st.cachedNowPlayingFields = snapshot;
+            body.putAll(snapshot);
         } catch (Exception ex) {
             body.put("state", "ERROR");
             body.put("playing", false);
