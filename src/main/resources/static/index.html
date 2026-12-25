@@ -28,6 +28,10 @@
       font-size: 9.5px !important;
     }
   }
+
+  #libraryPanel[data-open="false"] { display: none !important; }
+  #libraryPanel[data-open="true"] { display: block !important; }
+
 </style>
 </head>
 <body>
@@ -173,7 +177,7 @@
     </div>
   </section>
 
-  <section class="glass library" id="libraryPanel" style="display:none">
+  <section class="glass library" id="libraryPanel" data-open="false" style="display:none">
     <div class="library-head">
       <div>
         <h2 class="heading">Songs &amp; Complete Listening History</h2>
@@ -306,6 +310,7 @@ document.querySelectorAll('.nav button').forEach(b => {
     document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('active', x === b));
     const isLib = currentView === 'Library';
     $('mainLayout').style.display = isLib ? 'none' : '';
+    $('libraryPanel').dataset.open = isLib ? 'true' : 'false';
     $('libraryPanel').style.display = isLib ? 'block' : 'none';
     if ($('settingsPanel')) $('settingsPanel').style.display = isLib ? 'none' : '';
     $('artistsCard').style.display = currentView === 'Artists' ? 'block' : 'none';
@@ -424,7 +429,13 @@ async function connectSpotify() {
       }
 
       if (res.ok && data.connected) {
-        refreshState();
+        
+if ($('libraryPanel')) {
+  $('libraryPanel').dataset.open = 'false';
+  $('libraryPanel').style.display = 'none';
+}
+
+refreshState();
         return;
       }
 
