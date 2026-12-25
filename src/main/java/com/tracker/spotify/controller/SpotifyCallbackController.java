@@ -69,6 +69,16 @@ public class SpotifyCallbackController {
             record.put("note", "Authorization code received. Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET on Railway to exchange for access tokens.");
         }
 
+        Object tokenRespObj = record.get("tokenResponse");
+        if (tokenRespObj instanceof String tokenJson && tokenJson.contains(\"access_token\")) {
+            int idx = tokenJson.indexOf(\"access_token\");
+            int colon = tokenJson.indexOf(':', idx);
+            int q1 = tokenJson.indexOf('"', colon + 1);
+            int q2 = q1 > 0 ? tokenJson.indexOf('"', q1 + 1) : -1;
+            if (q1 > 0 && q2 > q1) {
+                TrackerApiController.storeTokenForSession(state, tokenJson.substring(q1 + 1, q2));
+            }
+        }
         SESSION_TOKENS.put(state, record);
 
         String html = "<!doctype html><html><head><meta charset='utf-8'>"
