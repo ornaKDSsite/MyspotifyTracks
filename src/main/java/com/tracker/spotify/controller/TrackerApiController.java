@@ -113,8 +113,23 @@ public class TrackerApiController {
         return SESSIONS.computeIfAbsent(key, k -> new SessionState());
     }
 
-    private long effectiveCooldownUntilMs(SessionState st) {
-        return Math.max(st.rateLimitedUntilMs, GLOBAL_RATE_LIMITED_UNTIL_MS.get());
+    private long effectiveCooldownUntilMs(SessionState st, long nowMs) {
+        long sessionUntil = st.rateLimitedUntilMs;
+        if (sessionUntil > 0L && nowMs >= sessionUntil) {
+            st.rateLimitedUntilMs = 0L;
+            st.quotaExceeded = false;
+            sessionUntil = 0L;
+        }
+
+        long globalUntil = GLOBAL_RATE_LIMITED_UNTIL_MS.get();
+        if (globalUntil > 0L && nowMs >= globalUntil) {
+            if (GLOBAL_RATE_LIMITED_UNTIL_MS.compareAndSet(globalUntil, 0L)) {
+                lastWasQuotaExceeded = false;
+            }
+            globalUntil = 0L;
+        }
+
+        return Math.max(sessionUntil, globalUntil);
     }
 
     private boolean isQuotaExceededBody(String body) {
@@ -184,13 +199,14 @@ public class TrackerApiController {
         String key = (sessionId != null && !sessionId.isBlank()) ? sessionId : "default";
         SessionState st = resolveSession(key);
         long nowMs = System.currentTimeMillis();
+        long cooldownUntil = effectiveCooldownUntilMs(st, nowMs);
+        boolean cooldownActive = nowMs < cooldownUntil;
 
         if (!st.stopped && st.accessToken != null && !st.accessToken.isBlank()) {
             boolean historyEmpty;
             synchronized (st.history) {
                 historyEmpty = st.history.isEmpty();
             }
-            boolean cooldownActive = nowMs < effectiveCooldownUntilMs(st);
             boolean recentlyPlayedStale = (nowMs - st.lastRecentlyPlayedFetchMs) > RECENTLY_PLAYED_CACHE_MS;
             if (!cooldownActive && (historyEmpty || recentlyPlayedStale)) {
                 List<Map<String, Object>> fetched = fetchRecentlyPlayedFromSpotify(st, st.accessToken);
@@ -248,9 +264,8 @@ public class TrackerApiController {
         stats.put("avgMinutes", "—");
         stats.put("days", recentList.isEmpty() ? 0 : 1);
 
-        long cooldownUntil = effectiveCooldownUntilMs(st);
-        long remainingSec = Math.max(0L, (cooldownUntil - nowMs + 999L) / 1_000L);
-        boolean quotaExceeded = st.quotaExceeded || lastWasQuotaExceeded;
+        long remainingSec = cooldownActive ? Math.max(1L, (cooldownUntil - nowMs + 999L) / 1_000L) : 0L;
+        boolean quotaExceeded = cooldownActive && (st.quotaExceeded || lastWasQuotaExceeded);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sessionId", key);
@@ -263,10 +278,12 @@ public class TrackerApiController {
         body.put("genres", genres);
         body.put("recent", recentList);
         body.put("topArtists", topArtists);
-        body.put("rateLimited", remainingSec > 0);
+        body.put("rateLimited", cooldownActive);
         body.put("quotaExceeded", quotaExceeded);
         body.put("retryAfterSeconds", remainingSec);
-        body.put("lastSpotifyError", st.lastErrorBody.isEmpty() ? lastSpotifyErrorSummary : st.lastErrorBody);
+        body.put("lastSpotifyError", cooldownActive
+            ? (st.lastErrorBody.isEmpty() ? lastSpotifyErrorSummary : st.lastErrorBody)
+            : "");
         body.put("timestamp", Instant.now().toString());
 
         if (st.stopped) {
@@ -337,8 +354,9 @@ public class TrackerApiController {
 
         boolean spotifySynced = false;
         String spotifyError = "";
+        long nowMs = System.currentTimeMillis();
         if (st.accessToken != null && !st.accessToken.isBlank()
-                && System.currentTimeMillis() >= effectiveCooldownUntilMs(st)) {
+                && nowMs >= effectiveCooldownUntilMs(st, nowMs)) {
             try {
                 HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.spotify.com/v1/me/player/volume?volume_percent=" + volume))
@@ -408,8 +426,10 @@ public class TrackerApiController {
                 all = new ArrayList<>(st.history);
             }
         }
-        if (all.isEmpty() && st.accessToken != null && !st.accessToken.isBlank()
-                && System.currentTimeMillis() >= effectiveCooldownUntilMs(st)) {
+        long nowMs = System.currentTimeMillis();
+        boolean recentlyPlayedStale = (nowMs - st.lastRecentlyPlayedFetchMs) > RECENTLY_PLAYED_CACHE_MS;
+        if (all.isEmpty() && recentlyPlayedStale && st.accessToken != null && !st.accessToken.isBlank()
+                && nowMs >= effectiveCooldownUntilMs(st, nowMs)) {
             all = fetchRecentlyPlayedFromSpotify(st, st.accessToken);
             synchronized (st.history) {
                 if (st.history.isEmpty()) {
@@ -452,8 +472,10 @@ public class TrackerApiController {
         synchronized (st.history) {
             all = new ArrayList<>(st.history);
         }
-        if (all.isEmpty() && st.accessToken != null && !st.accessToken.isBlank()
-                && System.currentTimeMillis() >= effectiveCooldownUntilMs(st)) {
+        long nowMs = System.currentTimeMillis();
+        boolean recentlyPlayedStale = (nowMs - st.lastRecentlyPlayedFetchMs) > RECENTLY_PLAYED_CACHE_MS;
+        if (all.isEmpty() && recentlyPlayedStale && st.accessToken != null && !st.accessToken.isBlank()
+                && nowMs >= effectiveCooldownUntilMs(st, nowMs)) {
             all = fetchRecentlyPlayedFromSpotify(st, st.accessToken);
         }
         StringBuilder sb = new StringBuilder("Track,Artist,Album,Played At,Duration,URL\n");
@@ -489,8 +511,9 @@ public class TrackerApiController {
         List<String> cached = ARTIST_GENRE_CACHE.get(cacheKey);
         if (cached != null) return cached;
 
+        long nowMs = System.currentTimeMillis();
         if (artistId != null && !artistId.isBlank() && accessToken != null && !accessToken.isBlank()
-                && System.currentTimeMillis() >= effectiveCooldownUntilMs(st)) {
+                && nowMs >= effectiveCooldownUntilMs(st, nowMs)) {
             try {
                 HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.spotify.com/v1/artists/" + urlEncode(artistId)))
@@ -638,7 +661,8 @@ public class TrackerApiController {
             }
             if (resp.statusCode() == 429) {
                 recordRateLimit(st, "/v1/me/player/currently-playing", resp);
-                long remainingSec = Math.max(1L, (effectiveCooldownUntilMs(st) - System.currentTimeMillis() + 999L) / 1_000L);
+                long afterMs = System.currentTimeMillis();
+                long remainingSec = Math.max(1L, (effectiveCooldownUntilMs(st, afterMs) - afterMs + 999L) / 1_000L);
                 applyCachedNowPlaying(st, body, remainingSec, st.quotaExceeded);
                 return;
             }
