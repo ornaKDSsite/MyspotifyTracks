@@ -435,26 +435,24 @@ public class TrackerApiController {
                 && System.currentTimeMillis() >= effectiveCooldownUntilMs(st)) {
             all = fetchRecentlyPlayedFromSpotify(st, st.accessToken);
         }
-        StringBuilder sb = new StringBuilder("Track,Artist,Album,Played At,Duration,URL
-");
+        StringBuilder sb = new StringBuilder("Track,Artist,Album,Played At,Duration,URL\n");
         for (Map<String, Object> r : all) {
             sb.append(csvCell(r.get("track"))).append(',')
               .append(csvCell(r.get("artist"))).append(',')
               .append(csvCell(r.get("album"))).append(',')
               .append(csvCell(r.get("playedAt"))).append(',')
               .append(csvCell(r.get("duration"))).append(',')
-              .append(csvCell(r.get("url"))).append('
-');
+              .append(csvCell(r.get("url"))).append('\n');
         }
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename="spotify-history.csv"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"spotify-history.csv\"")
             .contentType(MediaType.parseMediaType("text/csv; charset=utf-8"))
             .body(sb.toString());
     }
 
     private String csvCell(Object v) {
         String s = v == null ? "" : String.valueOf(v);
-        return """ + s.replace(""", """") + """;
+        return "\"" + s.replace("\"", "\"\"") + "\"";
     }
 
     private String formatDuration(long ms) {
