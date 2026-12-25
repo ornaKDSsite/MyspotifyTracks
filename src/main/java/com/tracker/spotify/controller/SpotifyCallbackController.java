@@ -137,6 +137,6 @@ public class SpotifyCallbackController {
         return input.replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
-            .replace(""", "&quot;");
+            .replace("\"", "&quot;");
     }
 }
