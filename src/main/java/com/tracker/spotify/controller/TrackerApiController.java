@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -23,6 +24,12 @@ public class TrackerApiController {
 
     private static final String DEFAULT_REDIRECT_URI =
         "https://myspotifytracks-production-bd12062b.up.railway.app/callback";
+
+    private static final Map<String, String> ACCESS_TOKENS = new ConcurrentHashMap<>();
+
+    static void storeTokenForSession(String sessionId, String accessToken) {
+        ACCESS_TOKENS.put(sessionId, accessToken);
+    }
 
     @GetMapping("/state")
     public ResponseEntity<Map<String, Object>> getState(
