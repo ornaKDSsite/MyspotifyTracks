@@ -173,13 +173,14 @@
     </div>
   </section>
 
-  <section class="glass library" id="libraryPanel">
+  <section class="glass library" id="libraryPanel" style="display:none">
     <div class="library-head">
       <div>
         <h2 class="heading">Songs &amp; Complete Listening History</h2>
         <div class="sub">Personal session history or shared room log.</div>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn-3d tool-btn" onclick="document.querySelector('.nav button[data-view="Home"]').click()">‹ LIVE DECK</button>
         <div class="mode-switch">
           <button type="button" class="btn-3d mode-btn active" id="scopeMineBtn" onclick="setHistoryScope('mine')">👤 Mine</button>
           <button type="button" class="btn-3d mode-btn" id="scopeAllBtn" onclick="setHistoryScope('all')">🌐 All</button>
@@ -306,8 +307,12 @@ document.querySelectorAll('.nav button').forEach(b => {
     const isLib = currentView === 'Library';
     $('mainLayout').style.display = isLib ? 'none' : '';
     $('libraryPanel').style.display = isLib ? 'block' : 'none';
+    if ($('settingsPanel')) $('settingsPanel').style.display = isLib ? 'none' : '';
     $('artistsCard').style.display = currentView === 'Artists' ? 'block' : 'none';
-    if (isLib) loadLibrary(0);
+    if (isLib) {
+      loadLibrary(0);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   });
 });
 
