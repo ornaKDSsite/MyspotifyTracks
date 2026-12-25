@@ -44,10 +44,11 @@ public class TrackerApiController {
     private static final String DEFAULT_REDIRECT_URI =
         "https://myspotifytracks-production-bd12062b.up.railway.app/callback";
 
-    private static final long CURRENT_PLAYING_CACHE_MS = 6_000L;
-    private static final long RECENTLY_PLAYED_CACHE_MS = 60_000L;
+    private static final long CURRENT_PLAYING_CACHE_MS = 25_000L;
+    private static final long RECENTLY_PLAYED_CACHE_MS = 600_000L;
     private static final long DEFAULT_429_BACKOFF_SEC = 30L;
-    private static final long MAX_429_BACKOFF_SEC = 900L;
+    private static final long QUOTA_EXCEEDED_MIN_BACKOFF_SEC = 3_600L;
+    private static final long MAX_429_BACKOFF_SEC = 21_600L;
 
     private static final Map<String, SessionState> SESSIONS = new ConcurrentHashMap<>();
     private static final Map<String, List<String>> ARTIST_GENRE_CACHE = new ConcurrentHashMap<>();
@@ -58,6 +59,7 @@ public class TrackerApiController {
 
     private static final AtomicLong GLOBAL_RATE_LIMITED_UNTIL_MS = new AtomicLong(0L);
     private static volatile String lastSpotifyErrorSummary = "";
+    private static volatile boolean lastWasQuotaExceeded = false;
 
     private static class SessionState {
         volatile String clientId = "";
@@ -73,6 +75,7 @@ public class TrackerApiController {
         volatile long rateLimitedUntilMs = 0L;
         volatile long lastRetryAfterSec = 0L;
         volatile String lastErrorBody = "";
+        volatile boolean quotaExceeded = false;
 
         volatile long lastCurrentlyPlayingFetchMs = 0L;
         volatile Map<String, Object> cachedNowPlayingFields = null;
@@ -95,7 +98,6 @@ public class TrackerApiController {
             st.refreshToken = refreshToken;
         }
         st.stopped = false;
-        st.rateLimitedUntilMs = 0L;
         st.status = st.connected ? "Connected to Spotify." : "Awaiting token.";
     }
 
@@ -115,48 +117,65 @@ public class TrackerApiController {
         return Math.max(st.rateLimitedUntilMs, GLOBAL_RATE_LIMITED_UNTIL_MS.get());
     }
 
-    private long parseRetryAfterSeconds(HttpResponse<?> resp) {
+    private boolean isQuotaExceededBody(String body) {
+        if (body == null || body.isBlank()) return false;
+        return body.toUpperCase(Locale.ROOT).contains("QUOTA_EXCEEDED");
+    }
+
+    private long parseRetryAfterSeconds(HttpResponse<?> resp, boolean quotaExceeded) {
         String raw = resp.headers().firstValue("Retry-After").orElse("").trim();
-        if (raw.isEmpty()) {
-            return DEFAULT_429_BACKOFF_SEC;
+        long parsed = DEFAULT_429_BACKOFF_SEC;
+        boolean hasParsed = false;
+        if (!raw.isEmpty()) {
+            try {
+                parsed = Long.parseLong(raw);
+                hasParsed = true;
+            } catch (NumberFormatException ignored) {
+                try {
+                    ZonedDateTime target = ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME);
+                    parsed = Duration.between(Instant.now(), target.toInstant()).getSeconds();
+                    hasParsed = true;
+                } catch (Exception ignored2) {
+                }
+            }
         }
-        try {
-            long sec = Long.parseLong(raw);
-            return Math.max(1L, Math.min(MAX_429_BACKOFF_SEC, sec));
-        } catch (NumberFormatException ignored) {
+        if (!hasParsed) {
+            parsed = quotaExceeded ? QUOTA_EXCEEDED_MIN_BACKOFF_SEC : DEFAULT_429_BACKOFF_SEC;
         }
-        try {
-            ZonedDateTime target = ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME);
-            long diffSec = Duration.between(Instant.now(), target.toInstant()).getSeconds();
-            return Math.max(1L, Math.min(MAX_429_BACKOFF_SEC, diffSec));
-        } catch (Exception ignored) {
+        if (quotaExceeded) {
+            parsed = Math.max(QUOTA_EXCEEDED_MIN_BACKOFF_SEC, parsed);
         }
-        return DEFAULT_429_BACKOFF_SEC;
+        return Math.max(1L, Math.min(MAX_429_BACKOFF_SEC, parsed));
     }
 
     private void recordRateLimit(SessionState st, String endpoint, HttpResponse<String> resp) {
-        long retrySec = parseRetryAfterSeconds(resp);
+        String body = resp.body() == null ? "" : resp.body().trim();
+        boolean quotaExceeded = isQuotaExceededBody(body);
+        long retrySec = parseRetryAfterSeconds(resp, quotaExceeded);
         long nowMs = System.currentTimeMillis();
         long untilMs = nowMs + retrySec * 1_000L;
-        String body = resp.body() == null ? "" : resp.body().trim();
-        if (body.length() > 600) {
-            body = body.substring(0, 600) + "...";
-        }
+
+        String clippedBody = body.length() > 600 ? body.substring(0, 600) + "..." : body;
         String retryHeader = resp.headers().firstValue("Retry-After").orElse("<none>");
 
         if (st != null) {
             st.lastRetryAfterSec = retrySec;
-            st.lastErrorBody = body;
+            st.lastErrorBody = clippedBody;
+            st.quotaExceeded = quotaExceeded;
             st.rateLimitedUntilMs = Math.max(st.rateLimitedUntilMs, untilMs);
         }
         GLOBAL_RATE_LIMITED_UNTIL_MS.accumulateAndGet(untilMs, Math::max);
-        lastSpotifyErrorSummary = "HTTP 429 on " + endpoint + " (Retry-After=" + retryHeader + ", backoff=" + retrySec + "s)";
+        lastWasQuotaExceeded = quotaExceeded;
+        lastSpotifyErrorSummary = "HTTP 429 on " + endpoint
+            + (quotaExceeded ? " [QUOTA_EXCEEDED]" : "")
+            + " (Retry-After=" + retryHeader + ", backoff=" + retrySec + "s)";
 
         System.err.println("[SPOTIFY-429] endpoint=" + endpoint
             + " status=" + resp.statusCode()
+            + " quotaExceeded=" + quotaExceeded
             + " retryAfterHeader=" + retryHeader
             + " backoffSec=" + retrySec
-            + " body=" + body);
+            + " body=" + clippedBody);
     }
 
     @GetMapping("/state")
@@ -231,6 +250,7 @@ public class TrackerApiController {
 
         long cooldownUntil = effectiveCooldownUntilMs(st);
         long remainingSec = Math.max(0L, (cooldownUntil - nowMs + 999L) / 1_000L);
+        boolean quotaExceeded = st.quotaExceeded || lastWasQuotaExceeded;
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sessionId", key);
@@ -244,6 +264,7 @@ public class TrackerApiController {
         body.put("recent", recentList);
         body.put("topArtists", topArtists);
         body.put("rateLimited", remainingSec > 0);
+        body.put("quotaExceeded", quotaExceeded);
         body.put("retryAfterSeconds", remainingSec);
         body.put("lastSpotifyError", st.lastErrorBody.isEmpty() ? lastSpotifyErrorSummary : st.lastErrorBody);
         body.put("timestamp", Instant.now().toString());
@@ -256,7 +277,7 @@ public class TrackerApiController {
         }
 
         if (st.accessToken != null && !st.accessToken.isBlank()) {
-            populateCurrentlyPlaying(st, body, nowMs, cooldownUntil);
+            populateCurrentlyPlaying(st, body, nowMs, cooldownUntil, quotaExceeded);
         } else {
             body.put("state", "READY");
             body.put("playing", false);
@@ -573,23 +594,24 @@ public class TrackerApiController {
         }
     }
 
-    private void applyCachedNowPlaying(SessionState st, Map<String, Object> body, long remainingSec, boolean isRateLimited) {
+    private void applyCachedNowPlaying(SessionState st, Map<String, Object> body, long remainingSec, boolean quotaExceeded) {
         Map<String, Object> cached = st.cachedNowPlayingFields;
         if (cached != null) {
             body.putAll(cached);
         }
-        if (isRateLimited) {
-            body.put("state", "RATE_LIMITED");
-            body.put("rateLimited", true);
-            body.put("retryAfterSeconds", remainingSec);
-            body.put("status", "Spotify rate limit active — retrying in " + remainingSec + "s (cached view).");
-        }
+        body.put("state", "RATE_LIMITED");
+        body.put("rateLimited", true);
+        body.put("quotaExceeded", quotaExceeded);
+        body.put("retryAfterSeconds", remainingSec);
+        body.put("status", quotaExceeded
+            ? "Spotify daily quota exceeded — paused for " + remainingSec + "s (cached view)."
+            : "Spotify rate limit active — retrying in " + remainingSec + "s (cached view).");
     }
 
-    private void populateCurrentlyPlaying(SessionState st, Map<String, Object> body, long nowMs, long cooldownUntilMs) {
+    private void populateCurrentlyPlaying(SessionState st, Map<String, Object> body, long nowMs, long cooldownUntilMs, boolean quotaExceeded) {
         if (nowMs < cooldownUntilMs) {
             long remainingSec = Math.max(1L, (cooldownUntilMs - nowMs + 999L) / 1_000L);
-            applyCachedNowPlaying(st, body, remainingSec, true);
+            applyCachedNowPlaying(st, body, remainingSec, quotaExceeded);
             return;
         }
         if (st.cachedNowPlayingFields != null && (nowMs - st.lastCurrentlyPlayingFetchMs) < CURRENT_PLAYING_CACHE_MS) {
@@ -617,7 +639,7 @@ public class TrackerApiController {
             if (resp.statusCode() == 429) {
                 recordRateLimit(st, "/v1/me/player/currently-playing", resp);
                 long remainingSec = Math.max(1L, (effectiveCooldownUntilMs(st) - System.currentTimeMillis() + 999L) / 1_000L);
-                applyCachedNowPlaying(st, body, remainingSec, true);
+                applyCachedNowPlaying(st, body, remainingSec, st.quotaExceeded);
                 return;
             }
             if (resp.statusCode() >= 400) {
