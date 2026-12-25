@@ -32,6 +32,23 @@
   #libraryPanel[data-open="false"] { display: none !important; }
   #libraryPanel[data-open="true"] { display: block !important; }
 
+
+  section.glass.library#libraryPanel[data-open="false"],
+  section.glass.library#libraryPanel:not([data-open="true"]) {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  section.glass.library#libraryPanel[data-open="true"] {
+    display: block !important;
+    visibility: visible !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
 </style>
 </head>
 <body>
@@ -43,7 +60,6 @@
       <div class="logo">◉ Spotify <small>TRACKER</small></div>
     </div>
     <nav class="nav">
-      <button type="button" class="btn-3d active" data-view="Home">⌂ Home</button>
       <button type="button" class="btn-3d" data-view="Overview">◉ Overview</button>
       <button type="button" class="btn-3d" data-view="Artists">♬ Artists</button>
       <button type="button" class="btn-3d" data-view="Library">♫ Songs &amp; History</button>
@@ -177,7 +193,7 @@
     </div>
   </section>
 
-  <section class="glass library" id="libraryPanel" data-open="false" style="display:none">
+  <section class="glass library" id="libraryPanel" data-open="false" hidden style="display:none !important">
     <div class="library-head">
       <div>
         <h2 class="heading">Songs &amp; Complete Listening History</h2>
@@ -310,8 +326,10 @@ document.querySelectorAll('.nav button').forEach(b => {
     document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('active', x === b));
     const isLib = currentView === 'Library';
     $('mainLayout').style.display = isLib ? 'none' : '';
-    $('libraryPanel').dataset.open = isLib ? 'true' : 'false';
-    $('libraryPanel').style.display = isLib ? 'block' : 'none';
+    const lib = $('libraryPanel');
+    lib.dataset.open = isLib ? 'true' : 'false';
+    lib.hidden = !isLib;
+    lib.style.setProperty('display', isLib ? 'block' : 'none', 'important');
     if ($('settingsPanel')) $('settingsPanel').style.display = isLib ? 'none' : '';
     $('artistsCard').style.display = currentView === 'Artists' ? 'block' : 'none';
     if (isLib) {
@@ -432,7 +450,8 @@ async function connectSpotify() {
         
 if ($('libraryPanel')) {
   $('libraryPanel').dataset.open = 'false';
-  $('libraryPanel').style.display = 'none';
+  $('libraryPanel').hidden = true;
+  $('libraryPanel').style.setProperty('display', 'none', 'important');
 }
 
 refreshState();
