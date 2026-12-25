@@ -661,6 +661,60 @@ function appendMessage(channel, msg) {
   if (ch === activeChannel) renderMessages();
 }
 
+
+let trackChatSub = null;
+let genreChatSub = null;
+let currentTrackTopic = '';
+let currentGenreTopic = '';
+
+function normalizeRoomSlug(raw, fallback) {
+  const s = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return s || fallback;
+}
+
+function getTrackRoomTopic() {
+  const key = (myCurrentTrackId && myCurrentTrackId.trim()) ||
+    (myCurrentTrack && myCurrentTrack !== 'No track detected' ? myCurrentTrack : '');
+  return '/topic/chat.track.' + normalizeRoomSlug(key, 'no-track');
+}
+
+function getGenreRoomTopic() {
+  return '/topic/chat.genre.' + normalizeRoomSlug(myPrimaryGenre, 'general');
+}
+
+function syncRoomSubscriptions() {
+  if (!stompClient || !stompClient.connected) return;
+  const handleChatFrame = frame => {
+    const m = JSON.parse(frame.body);
+    if (!m.time && m.timestamp) {
+      const d = new Date(m.timestamp);
+      if (!Number.isNaN(d.getTime())) {
+        m.time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+    }
+    appendMessage(m.channel || 'global', m);
+  };
+
+  const nextTrackTopic = getTrackRoomTopic();
+  if (nextTrackTopic !== currentTrackTopic) {
+    if (trackChatSub) { try { trackChatSub.unsubscribe(); } catch (_) {} trackChatSub = null; }
+    trackChatSub = stompClient.subscribe(nextTrackTopic, handleChatFrame);
+    currentTrackTopic = nextTrackTopic;
+  }
+
+  const nextGenreTopic = getGenreRoomTopic();
+  if (nextGenreTopic !== currentGenreTopic) {
+    if (genreChatSub) { try { genreChatSub.unsubscribe(); } catch (_) {} genreChatSub = null; }
+    genreChatSub = stompClient.subscribe(nextGenreTopic, handleChatFrame);
+    currentGenreTopic = nextGenreTopic;
+  }
+}
+
 function sendChatMessage(ev) {
   ev.preventDefault();
   const input = $('chatInput');
@@ -670,6 +724,9 @@ function sendChatMessage(ev) {
     sessionId: browserSessionId,
     sender: myDisplayName,
     channel: activeChannel,
+    track: myCurrentTrack,
+    trackId: myCurrentTrackId,
+    genre: myPrimaryGenre,
     text
   }));
   input.value = '';
@@ -709,7 +766,11 @@ function connectWebSocket() {
     $('chatInput').disabled = false;
     $('chatSendBtn').disabled = false;
 
-    const handleChatFrame = frame => {
+    currentTrackTopic = '';
+    currentGenreTopic = '';
+    trackChatSub = null;
+    genreChatSub = null;
+    stompClient.subscribe('/topic/chat.global', frame => {
       const m = JSON.parse(frame.body);
       if (!m.time && m.timestamp) {
         const d = new Date(m.timestamp);
@@ -717,10 +778,9 @@ function connectWebSocket() {
           m.time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         }
       }
-      appendMessage(m.channel || 'global', m);
-    };
-    stompClient.subscribe('/topic/chat', handleChatFrame);
-    stompClient.subscribe('/topic/room', handleChatFrame);
+      appendMessage('global', m);
+    });
+    syncRoomSubscriptions();
     stompClient.subscribe('/topic/presence', frame => {
       const p = JSON.parse(frame.body);
       if (!p.sessionId || p.sessionId === browserSessionId) return;
@@ -778,7 +838,7 @@ async function refreshState() {
     if (s.clientId && !$('client').value) $('client').value = s.clientId;
     if (s.userName) { myDisplayName = s.userName; $('accountLabel').textContent = s.userName + ' · Now Playing'; }
     if (s.track) { myCurrentTrack = s.track; $('track').textContent = s.track; }
-    if (s.trackId) myCurrentTrackId = s.trackId;
+    if (s.trackId) { myCurrentTrackId = s.trackId; syncRoomSubscriptions(); }
     if (s.artist) $('artist').textContent = s.artist;
     if (s.album) $('trackmeta').textContent = s.album;
     if (s.albumArt) { $('art').src = s.albumArt; $('art').style.display = 'block'; $('artplaceholder').style.display = 'none'; }
@@ -796,6 +856,7 @@ async function refreshState() {
     }
     if (Array.isArray(s.genres) && s.genres.length) {
       myPrimaryGenre = s.genres[0].name || '';
+      syncRoomSubscriptions();
       $('currentgenres').innerHTML = s.genres.slice(0, 4).map(g => `<span class="genre-pill">${escapeHtml(g.name)}</span>`).join('');
       const maxG = Math.max(1, ...s.genres.map(g => g.count || 1));
       $('genres').innerHTML = s.genres.slice(0, 6).map(g => `<div class="genre-row"><span>${escapeHtml(g.name)}</span><div class="bar"><i style="width:${Math.round((g.count / maxG) * 100)}%"></i></div><span class="genre-count">${g.count}</span></div>`).join('');
