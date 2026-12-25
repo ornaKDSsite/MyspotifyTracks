@@ -1,5 +1,7 @@
 package com.tracker.spotify.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -27,6 +29,8 @@ public class SpotifyCallbackController {
         "https://myspotifytracks-production-bd12062b.up.railway.app/callback";
 
     private static final Map<String, Map<String, Object>> SESSION_TOKENS = new ConcurrentHashMap<>();
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     @Value("${spotify.client-id:}")
     private String configuredClientId;
@@ -62,6 +66,14 @@ public class SpotifyCallbackController {
             try {
                 Map<String, Object> tokenData = exchangeCodeForToken(code);
                 record.putAll(tokenData);
+                Object rawBody = tokenData.get("tokenResponse");
+                if (rawBody instanceof String jsonStr && !jsonStr.isBlank()) {
+                    JsonNode node = MAPPER.readTree(jsonStr);
+                    String accessToken = node.path("access_token").asText("");
+                    if (!accessToken.isBlank()) {
+                        TrackerApiController.storeTokenForSession(state, accessToken);
+                    }
+                }
             } catch (Exception ex) {
                 record.put("tokenExchangeError", ex.getMessage());
             }
@@ -69,16 +81,6 @@ public class SpotifyCallbackController {
             record.put("note", "Authorization code received. Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET on Railway to exchange for access tokens.");
         }
 
-        Object tokenRespObj = record.get("tokenResponse");
-        if (tokenRespObj instanceof String tokenJson && tokenJson.contains(\"access_token\")) {
-            int idx = tokenJson.indexOf(\"access_token\");
-            int colon = tokenJson.indexOf(':', idx);
-            int q1 = tokenJson.indexOf('"', colon + 1);
-            int q2 = q1 > 0 ? tokenJson.indexOf('"', q1 + 1) : -1;
-            if (q1 > 0 && q2 > q1) {
-                TrackerApiController.storeTokenForSession(state, tokenJson.substring(q1 + 1, q2));
-            }
-        }
         SESSION_TOKENS.put(state, record);
 
         String html = "<!doctype html><html><head><meta charset='utf-8'>"
@@ -123,8 +125,7 @@ public class SpotifyCallbackController {
             .POST(HttpRequest.BodyPublishers.ofString(form))
             .build();
 
-        HttpClient client = HttpClient.newHttpClient();
-        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("tokenHttpStatus", response.statusCode());
@@ -136,6 +137,6 @@ public class SpotifyCallbackController {
         return input.replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
-            .replace("\"", "&quot;");
+            .replace(""", "&quot;");
     }
 }
