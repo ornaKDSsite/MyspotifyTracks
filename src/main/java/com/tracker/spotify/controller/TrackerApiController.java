@@ -9,7 +9,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,32 +43,61 @@ public class TrackerApiController {
     private static class SessionState {
         volatile String clientId = "";
         volatile String accessToken = "";
+        volatile String refreshToken = "";
         volatile boolean connected = false;
         volatile boolean stopped = false;
         volatile int volume = 50;
-        volatile String status = "Backend /api/state online. Click CONNECT to authorize Spotify.";
+        volatile String lastTrackId = "";
+        volatile String status = "Click CONNECT to authorize Spotify.";
+        final Deque<Map<String, Object>> history = new ArrayDeque<>();
     }
 
     public static void storeTokenForSession(String sessionId, String accessToken) {
+        storeTokenForSession(sessionId, accessToken, "");
+    }
+
+    public static void storeTokenForSession(String sessionId, String accessToken, String refreshToken) {
         String key = (sessionId != null && !sessionId.isBlank()) ? sessionId : "default";
         SessionState st = SESSIONS.computeIfAbsent(key, k -> new SessionState());
-        st.accessToken = accessToken != null ? accessToken : "";
-        st.connected = !st.accessToken.isBlank();
+        if (accessToken != null && !accessToken.isBlank()) {
+            st.accessToken = accessToken;
+            st.connected = true;
+        }
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            st.refreshToken = refreshToken;
+        }
         st.stopped = false;
-        st.status = st.connected ? "Connected to Spotify. Fetching playback..." : "Connected (awaiting token).";
+        st.status = st.connected ? "Connected to Spotify." : "Awaiting token.";
+    }
+
+    private SessionState resolveSession(String sessionId) {
+        String key = (sessionId != null && !sessionId.isBlank()) ? sessionId : "default";
+        SessionState st = SESSIONS.get(key);
+        if (st == null || (st.accessToken == null || st.accessToken.isBlank())) {
+            SessionState fallback = SESSIONS.get("default");
+            if (fallback != null && fallback.accessToken != null && !fallback.accessToken.isBlank()) {
+                return fallback;
+            }
+        }
+        return SESSIONS.computeIfAbsent(key, k -> new SessionState());
     }
 
     @GetMapping("/state")
     public ResponseEntity<Map<String, Object>> getState(
             @RequestHeader(value = "X-Session-Id", required = false) String sessionId) {
         String key = (sessionId != null && !sessionId.isBlank()) ? sessionId : "default";
-        SessionState st = SESSIONS.computeIfAbsent(key, k -> new SessionState());
+        SessionState st = resolveSession(key);
+
+        List<Map<String, Object>> recentList;
+        synchronized (st.history) {
+            recentList = new ArrayList<>(st.history);
+        }
 
         Map<String, Object> stats = new LinkedHashMap<>();
-        stats.put("total", 0);
-        stats.put("artists", 0);
+        stats.put("total", recentList.size());
+        stats.put("artists", recentList.size());
         stats.put("avgMinutes", "—");
-        stats.put("days", 0);
+        stats.put("days", recentList.isEmpty() ? 0 : 1);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sessionId", key);
@@ -76,25 +108,23 @@ public class TrackerApiController {
         body.put("redirectUri", DEFAULT_REDIRECT_URI);
         body.put("stats", stats);
         body.put("genres", Collections.emptyList());
-        body.put("recent", Collections.emptyList());
+        body.put("recent", recentList);
         body.put("topArtists", Collections.emptyList());
         body.put("timestamp", Instant.now().toString());
 
         if (st.stopped) {
             body.put("state", "STOPPED");
             body.put("playing", false);
-            body.put("status", "Tracking stopped by user.");
+            body.put("status", "Tracking stopped.");
             return ResponseEntity.ok(body);
         }
 
         if (st.accessToken != null && !st.accessToken.isBlank()) {
-            populateCurrentlyPlaying(st.accessToken, body);
+            populateCurrentlyPlaying(st, body);
         } else {
-            body.put("state", st.connected ? "CONNECTED" : "READY");
+            body.put("state", "READY");
             body.put("playing", false);
-            body.put("status", st.connected
-                ? "Connected, but no access token was exchanged yet. Set SPOTIFY_CLIENT_SECRET on Railway to read currently playing track."
-                : st.status);
+            body.put("status", st.status);
         }
 
         return ResponseEntity.ok(body);
@@ -138,7 +168,7 @@ public class TrackerApiController {
             @RequestHeader(value = "X-Session-Id", required = false) String sessionId,
             @RequestBody(required = false) Map<String, Object> payload) {
         String key = (sessionId != null && !sessionId.isBlank()) ? sessionId : "default";
-        SessionState st = SESSIONS.computeIfAbsent(key, k -> new SessionState());
+        SessionState st = resolveSession(key);
         int volume = st.volume;
         if (payload != null && payload.get("volume") != null) {
             try {
@@ -154,7 +184,7 @@ public class TrackerApiController {
     public ResponseEntity<Map<String, Object>> stopTracker(
             @RequestHeader(value = "X-Session-Id", required = false) String sessionId) {
         String key = (sessionId != null && !sessionId.isBlank()) ? sessionId : "default";
-        SessionState st = SESSIONS.computeIfAbsent(key, k -> new SessionState());
+        SessionState st = resolveSession(key);
         st.stopped = true;
         st.status = "Tracking stopped.";
         return ResponseEntity.ok(Map.of("state", "STOPPED", "playing", false, "sessionId", key));
@@ -165,26 +195,72 @@ public class TrackerApiController {
             @RequestHeader(value = "X-Session-Id", required = false) String sessionId) {
         String key = (sessionId != null && !sessionId.isBlank()) ? sessionId : "default";
         SESSIONS.remove(key);
+        SESSIONS.remove("default");
         return ResponseEntity.ok(Map.of("state", "READY", "playing", false, "connected", false, "sessionId", key));
     }
 
     @GetMapping("/history")
     public ResponseEntity<Map<String, Object>> getHistory(
+            @RequestHeader(value = "X-Session-Id", required = false) String sessionId,
             @RequestParam(value = "offset", defaultValue = "0") int offset,
             @RequestParam(value = "limit", defaultValue = "50") int limit) {
+        SessionState st = resolveSession(sessionId);
+        List<Map<String, Object>> all;
+        synchronized (st.history) {
+            all = new ArrayList<>(st.history);
+        }
+        if (all.isEmpty() && st.accessToken != null && !st.accessToken.isBlank()) {
+            all = fetchRecentlyPlayedFromSpotify(st.accessToken);
+        }
+        int from = Math.min(Math.max(0, offset), all.size());
+        int to = Math.min(from + Math.max(1, limit), all.size());
+        List<Map<String, Object>> page = all.subList(from, to);
+
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("items", List.of());
-        body.put("total", 0);
+        body.put("items", page);
+        body.put("total", all.size());
         body.put("offset", offset);
         body.put("limit", limit);
         return ResponseEntity.ok(body);
     }
 
-    private void populateCurrentlyPlaying(String accessToken, Map<String, Object> body) {
+    private List<Map<String, Object>> fetchRecentlyPlayedFromSpotify(String accessToken) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("https://api.spotify.com/v1/me/player/recently-played?limit=25"))
+                .header("Authorization", "Bearer " + accessToken)
+                .GET()
+                .build();
+            HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() >= 400) {
+                return List.of();
+            }
+            JsonNode items = MAPPER.readTree(resp.body()).path("items");
+            List<Map<String, Object>> out = new ArrayList<>();
+            if (items.isArray()) {
+                for (JsonNode entry : items) {
+                    JsonNode track = entry.path("track");
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("track", track.path("name").asText("Unknown track"));
+                    row.put("artist", track.path("artists").isArray() && track.path("artists").size() > 0
+                        ? track.path("artists").get(0).path("name").asText("Unknown artist")
+                        : "Unknown artist");
+                    row.put("album", track.path("album").path("name").asText(""));
+                    row.put("playedAt", entry.path("played_at").asText(""));
+                    out.add(row);
+                }
+            }
+            return out;
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    private void populateCurrentlyPlaying(SessionState st, Map<String, Object> body) {
         try {
             HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create("https://api.spotify.com/v1/me/player/currently-playing"))
-                .header("Authorization", "Bearer " + accessToken)
+                .header("Authorization", "Bearer " + st.accessToken)
                 .GET()
                 .build();
             HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
@@ -197,7 +273,7 @@ public class TrackerApiController {
             if (resp.statusCode() >= 400) {
                 body.put("state", "ERROR");
                 body.put("playing", false);
-                body.put("status", "Spotify API returned HTTP " + resp.statusCode() + " (check scopes/token).");
+                body.put("status", "Spotify API returned HTTP " + resp.statusCode() + ".");
                 return;
             }
             JsonNode root = MAPPER.readTree(resp.body());
@@ -215,6 +291,21 @@ public class TrackerApiController {
             long progressMs = root.path("progress_ms").asLong(0);
             long durationMs = item.path("duration_ms").asLong(0);
             int pct = durationMs > 0 ? (int) Math.min(100, (progressMs * 100) / durationMs) : 0;
+
+            if (!trackId.isBlank() && !trackId.equals(st.lastTrackId)) {
+                st.lastTrackId = trackId;
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("track", trackName);
+                entry.put("artist", artistName);
+                entry.put("album", albumName);
+                entry.put("playedAt", Instant.now().toString());
+                synchronized (st.history) {
+                    st.history.addFirst(entry);
+                    while (st.history.size() > 50) {
+                        st.history.removeLast();
+                    }
+                }
+            }
 
             body.put("state", isPlaying ? "LIVE" : "PAUSED");
             body.put("playing", isPlaying);

@@ -70,26 +70,29 @@ public class SpotifyCallbackController {
                 if (rawBody instanceof String jsonStr && !jsonStr.isBlank()) {
                     JsonNode node = MAPPER.readTree(jsonStr);
                     String accessToken = node.path("access_token").asText("");
+                    String refreshToken = node.path("refresh_token").asText("");
                     if (!accessToken.isBlank()) {
-                        TrackerApiController.storeTokenForSession(state, accessToken);
+                        TrackerApiController.storeTokenForSession(state, accessToken, refreshToken);
+                        TrackerApiController.storeTokenForSession("default", accessToken, refreshToken);
                     }
                 }
             } catch (Exception ex) {
                 record.put("tokenExchangeError", ex.getMessage());
             }
         } else {
-            record.put("note", "Authorization code received. Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET on Railway to exchange for access tokens.");
+            record.put("note", "Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET on Railway.");
         }
 
         SESSION_TOKENS.put(state, record);
+        SESSION_TOKENS.put("default", record);
 
         String html = "<!doctype html><html><head><meta charset='utf-8'>"
-            + "<meta http-equiv='refresh' content='1;url=/'>"
             + "<title>Spotify Connected</title></head>"
             + "<body style='font-family:system-ui;background:#0b1020;color:#eef2ff;padding:32px'>"
             + "<h2>Spotify connected</h2>"
-            + "<p>Returning to Atelier Studio...</p>"
-            + "<a href='/' style='color:#4ade80'>Return now</a>"
+            + "<p>Session: <code>" + escapeHtml(state) + "</code></p>"
+            + "<p><a href='/?session=" + URLEncoder.encode(state, StandardCharsets.UTF_8) + "' style='color:#4ade80'>Open Atelier Studio</a></p>"
+            + "<script>try{localStorage.setItem('atelier_session_id'," + jsonQuote(state) + ");}catch(e){}</script>"
             + "</body></html>";
 
         return ResponseEntity.ok()
@@ -102,6 +105,9 @@ public class SpotifyCallbackController {
             @RequestHeader(value = "X-Session-Id", required = false) String sessionId) {
         String key = (sessionId != null && !sessionId.isBlank()) ? sessionId : "default";
         Map<String, Object> record = SESSION_TOKENS.get(key);
+        if (record == null) {
+            record = SESSION_TOKENS.get("default");
+        }
         if (record == null) {
             return ResponseEntity.ok(Map.of("connected", false, "sessionId", key));
         }
@@ -131,6 +137,10 @@ public class SpotifyCallbackController {
         result.put("tokenHttpStatus", response.statusCode());
         result.put("tokenResponse", response.body());
         return result;
+    }
+
+    private String jsonQuote(String s) {
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     private String escapeHtml(String input) {
