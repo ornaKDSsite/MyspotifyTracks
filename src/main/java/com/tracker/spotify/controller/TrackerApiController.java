@@ -49,6 +49,7 @@ public class TrackerApiController {
     private static final long DEFAULT_429_BACKOFF_SEC = 30L;
     private static final long QUOTA_EXCEEDED_MIN_BACKOFF_SEC = 3_600L;
     private static final long MAX_429_BACKOFF_SEC = 21_600L;
+    private static final long GENRE_LOOKUP_GATE_MS = 60_000L;
 
     private static final Map<String, SessionState> SESSIONS = new ConcurrentHashMap<>();
     private static final Map<String, List<String>> ARTIST_GENRE_CACHE = new ConcurrentHashMap<>();
@@ -58,6 +59,7 @@ public class TrackerApiController {
         .build();
 
     private static final AtomicLong GLOBAL_RATE_LIMITED_UNTIL_MS = new AtomicLong(0L);
+    private static final AtomicLong LAST_GENRE_LOOKUP_MS = new AtomicLong(0L);
     private static volatile String lastSpotifyErrorSummary = "";
     private static volatile boolean lastWasQuotaExceeded = false;
 
@@ -504,67 +506,65 @@ public class TrackerApiController {
         return (totalSec / 60) + ":" + String.format(Locale.ROOT, "%02d", totalSec % 60);
     }
 
+    private boolean tryAcquireGenreLookupSlot(long nowMs) {
+        while (true) {
+            long lastMs = LAST_GENRE_LOOKUP_MS.get();
+            if (lastMs > 0L && (nowMs - lastMs) < GENRE_LOOKUP_GATE_MS) {
+                return false;
+            }
+            if (LAST_GENRE_LOOKUP_MS.compareAndSet(lastMs, nowMs)) {
+                return true;
+            }
+        }
+    }
+
     private List<String> lookupGenresForArtist(SessionState st, String artistId, String artistName, String accessToken) {
-        String cacheKey = (artistId != null && !artistId.isBlank())
-            ? "sp:" + artistId
-            : "it:" + (artistName == null ? "" : artistName.toLowerCase(Locale.ROOT));
+        String normalizedArtist = artistName == null ? "" : artistName.trim().toLowerCase(Locale.ROOT);
+        String cacheKey = !normalizedArtist.isEmpty()
+            ? "it:" + normalizedArtist
+            : ((artistId != null && !artistId.isBlank()) ? "id:" + artistId.trim().toLowerCase(Locale.ROOT) : "");
+        if (cacheKey.isEmpty()) {
+            return List.of();
+        }
+
         List<String> cached = ARTIST_GENRE_CACHE.get(cacheKey);
-        if (cached != null) return cached;
+        if (cached != null) {
+            return cached;
+        }
+
+        if (artistName == null || artistName.isBlank()) {
+            return List.of();
+        }
 
         long nowMs = System.currentTimeMillis();
-        if (artistId != null && !artistId.isBlank() && accessToken != null && !accessToken.isBlank()
-                && nowMs >= effectiveCooldownUntilMs(st, nowMs)) {
-            try {
-                HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.spotify.com/v1/artists/" + urlEncode(artistId)))
-                    .header("Authorization", "Bearer " + accessToken)
-                    .GET()
-                    .build();
-                HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
-                if (resp.statusCode() == 429) {
-                    recordRateLimit(st, "/v1/artists/" + artistId, resp);
-                } else if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                    JsonNode gNode = MAPPER.readTree(resp.body()).path("genres");
-                    if (gNode.isArray() && gNode.size() > 0) {
-                        List<String> out = new ArrayList<>();
-                        for (int i = 0; i < Math.min(3, gNode.size()); i++) {
-                            String g = gNode.get(i).asText("").trim();
-                            if (!g.isEmpty()) out.add(g);
-                        }
-                        if (!out.isEmpty()) {
-                            ARTIST_GENRE_CACHE.put(cacheKey, out);
-                            return out;
-                        }
-                    }
-                }
-            } catch (Exception ignored) {
-            }
+        if (!tryAcquireGenreLookupSlot(nowMs)) {
+            return List.of();
         }
 
-        if (artistName != null && !artistName.isBlank()) {
-            try {
-                String url = "https://itunes.apple.com/search?entity=musicArtist&limit=1&term=" + urlEncode(artistName);
-                HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .GET()
-                    .build();
-                HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                    JsonNode results = MAPPER.readTree(resp.body()).path("results");
-                    if (results.isArray() && results.size() > 0) {
-                        String genre = results.get(0).path("primaryGenreName").asText("").trim();
-                        if (!genre.isEmpty()) {
-                            List<String> out = List.of(genre);
-                            ARTIST_GENRE_CACHE.put(cacheKey, out);
-                            return out;
-                        }
+        try {
+            String url = "https://itunes.apple.com/search?entity=musicArtist&limit=1&term=" + urlEncode(artistName.trim());
+            HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .GET()
+                .build();
+            HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                JsonNode results = MAPPER.readTree(resp.body()).path("results");
+                if (results.isArray() && results.size() > 0) {
+                    String genre = results.get(0).path("primaryGenreName").asText("").trim();
+                    if (!genre.isEmpty()) {
+                        List<String> out = List.of(genre);
+                        ARTIST_GENRE_CACHE.put(cacheKey, out);
+                        return out;
                     }
                 }
-            } catch (Exception ignored) {
+                List<String> empty = List.of();
+                ARTIST_GENRE_CACHE.put(cacheKey, empty);
+                return empty;
             }
+        } catch (Exception ignored) {
         }
 
-        ARTIST_GENRE_CACHE.put(cacheKey, List.of());
         return List.of();
     }
 
