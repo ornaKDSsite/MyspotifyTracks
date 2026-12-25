@@ -293,7 +293,7 @@ let currentView = 'Home', libraryMode = 'cards', historyScope = 'mine', libOffse
 const libLimit = 50;
 let stompClient = null, activeChannel = 'global';
 let myDisplayName = clientId;
-let myCurrentTrack = 'No track detected', myCurrentTrackId = '', myPrimaryGenre = '';
+let myCurrentTrack = 'No track detected', myCurrentTrackId = '', myPrimaryGenre = '', myIsPlaying = false;
 const activePeers = new Map();
 const channelMessages = { global: [], track: [], genre: [] };
 const reactionCounts = { heart: 0, smile: 0, applause: 0, party: 0, fireworks: 0, sparkle: 0 };
@@ -612,25 +612,85 @@ async function loadLibrary(offset = 0) {
   }
 }
 
+function getSimultaneousTrackPeers() {
+  const myKey = normalizeRoomSlug(
+    (myCurrentTrackId && myCurrentTrackId.trim()) ||
+    (myCurrentTrack && myCurrentTrack !== 'No track detected' ? myCurrentTrack : ''),
+    ''
+  );
+  if (!myIsPlaying || !myKey) return [];
+  return Array.from(activePeers.values()).filter(p => {
+    if (!p || !p.playing) return false;
+    const pKey = normalizeRoomSlug(
+      (p.trackId && String(p.trackId).trim()) ||
+      (p.track && p.track !== 'No track detected' ? p.track : ''),
+      ''
+    );
+    return pKey && pKey === myKey;
+  });
+}
+
+function canChatInTrackRoom() {
+  return getSimultaneousTrackPeers().length >= 1;
+}
+
+function updateChatComposerGate() {
+  const wsReady = Boolean(stompClient && stompClient.connected);
+  const input = $('chatInput');
+  const btn = $('chatSendBtn');
+  if (!input || !btn) return;
+  if (!wsReady) {
+    input.disabled = true;
+    btn.disabled = true;
+    input.placeholder = 'Connecting to chat...';
+    return;
+  }
+  if (activeChannel === 'track') {
+    const unlocked = canChatInTrackRoom();
+    input.disabled = !unlocked;
+    btn.disabled = !unlocked;
+    input.placeholder = unlocked
+      ? 'Chat with listeners playing this track right now...'
+      : 'Track chat locked: needs 2+ listeners playing the same track simultaneously';
+  } else {
+    input.disabled = false;
+    btn.disabled = false;
+    input.placeholder = 'Send a message...';
+  }
+}
+
 function renderRoster() {
   const peers = Array.from(activePeers.values());
-  const all = [{ sessionId: browserSessionId, name: myDisplayName, track: myCurrentTrack, trackId: myCurrentTrackId, genre: myPrimaryGenre, self: true }, ...peers];
+  const all = [{ sessionId: browserSessionId, name: myDisplayName, track: myCurrentTrack, trackId: myCurrentTrackId, genre: myPrimaryGenre, playing: myIsPlaying, self: true }, ...peers];
   $('listenerCount').textContent = String(all.length);
-  $('roomChannelMatch').textContent = `${all.length} online`;
 
-  const sameTrackCount = peers.filter(p => myCurrentTrackId && p.trackId === myCurrentTrackId).length;
+  const liveSameTrackPeers = getSimultaneousTrackPeers();
+  const sameTrackCount = liveSameTrackPeers.length;
   const sameGenreCount = peers.filter(p => myPrimaryGenre && p.genre === myPrimaryGenre).length;
+
+  if (activeChannel === 'track') {
+    $('roomChannelMatch').textContent = sameTrackCount >= 1
+      ? `${sameTrackCount + 1} playing simultaneously · UNLOCKED`
+      : 'Locked (need 2+ playing same track)';
+  } else {
+    $('roomChannelMatch').textContent = `${all.length} online`;
+  }
+
   const badges = [];
-  if (sameTrackCount) badges.push(`<span class="match-badge track">${sameTrackCount} same track</span>`);
+  if (sameTrackCount) badges.push(`<span class="match-badge track">${sameTrackCount + 1} live same track</span>`);
   if (sameGenreCount) badges.push(`<span class="match-badge genre">${sameGenreCount} same genre</span>`);
   $('matchBadges').innerHTML = badges.join('');
 
   $('listenerAvatars').innerHTML = all.map(u => {
     const cls = ['avatar', u.self ? 'self' : 'peer'];
-    if (!u.self && myCurrentTrackId && u.trackId === myCurrentTrackId) cls.push('same-track');
+    const uKey = normalizeRoomSlug((u.trackId && String(u.trackId).trim()) || (u.track || ''), '');
+    const myKey = normalizeRoomSlug((myCurrentTrackId && myCurrentTrackId.trim()) || (myCurrentTrack || ''), '');
+    if (!u.self && u.playing && myIsPlaying && myKey && uKey === myKey) cls.push('same-track');
     else if (!u.self && myPrimaryGenre && u.genre === myPrimaryGenre) cls.push('same-genre');
     return `<div class="${cls.join(' ')}" title="${escapeHtml(u.track || '')}"><b>${escapeHtml((u.name || 'User').slice(0, 8))}</b><small>${escapeHtml((u.track || 'Idle').slice(0, 12))}</small>${u.self ? '<span class="avatar-tag">YOU</span>' : ''}</div>`;
   }).join('') + '<div class="avatar-invite"><b>＋</b><small>Invite</small></div>';
+
+  updateChatComposerGate();
 }
 
 function switchChatChannel(ch) {
@@ -638,10 +698,11 @@ function switchChatChannel(ch) {
   document.querySelectorAll('.room-tab').forEach(b => b.classList.toggle('active', b.dataset.channel === ch));
   const labels = {
     global: '🌐 Global Lounge',
-    track: myCurrentTrack ? `🎵 ${myCurrentTrack}` : '🎵 Same Track',
+    track: myCurrentTrack ? `🎵 ${myCurrentTrack} (Live Sync)` : '🎵 Same Track',
     genre: myPrimaryGenre ? `🎸 ${myPrimaryGenre}` : '🎸 Same Genre'
   };
   $('roomChannelTitle').textContent = labels[ch] || '🌐 Global Lounge';
+  renderRoster();
   renderMessages();
 }
 
@@ -720,6 +781,13 @@ function sendChatMessage(ev) {
   const input = $('chatInput');
   const text = (input.value || '').trim();
   if (!text || !stompClient || !stompClient.connected) return;
+  if (activeChannel === 'track' && !canChatInTrackRoom()) {
+    appendMessage('track', {
+      system: true,
+      text: 'Track chat is locked until at least 2 listeners are playing this track simultaneously.'
+    });
+    return;
+  }
   stompClient.send('/app/chat.send', {}, JSON.stringify({
     sessionId: browserSessionId,
     sender: myDisplayName,
@@ -727,6 +795,7 @@ function sendChatMessage(ev) {
     track: myCurrentTrack,
     trackId: myCurrentTrackId,
     genre: myPrimaryGenre,
+    playing: myIsPlaying,
     text
   }));
   input.value = '';
@@ -781,6 +850,10 @@ function connectWebSocket() {
       appendMessage('global', m);
     });
     syncRoomSubscriptions();
+    stompClient.subscribe('/topic/chat.track.error.' + normalizeRoomSlug(browserSessionId, 'anon'), frame => {
+      const err = JSON.parse(frame.body);
+      appendMessage('track', { system: true, text: err.reason || 'Track chat locked.' });
+    });
     stompClient.subscribe('/topic/presence', frame => {
       const p = JSON.parse(frame.body);
       if (!p.sessionId || p.sessionId === browserSessionId) return;
@@ -802,7 +875,8 @@ function connectWebSocket() {
       name: myDisplayName,
       track: myCurrentTrack,
       trackId: myCurrentTrackId,
-      genre: myPrimaryGenre
+      genre: myPrimaryGenre,
+      playing: myIsPlaying
     }));
   }, () => {
     $('chatStatus').textContent = 'OFFLINE';
@@ -843,6 +917,9 @@ async function refreshState() {
     if (s.album) $('trackmeta').textContent = s.album;
     if (s.albumArt) { $('art').src = s.albumArt; $('art').style.display = 'block'; $('artplaceholder').style.display = 'none'; }
     const playing = Boolean(s.playing);
+    const prevPlaying = myIsPlaying;
+    const prevTrackKey = myCurrentTrackId || myCurrentTrack;
+    myIsPlaying = playing;
     $('livePill').classList.toggle('paused', !playing);
     $('pillText').textContent = playing ? 'LIVE' : 'STANDBY';
     $('eq').classList.toggle('playing', playing);
@@ -872,6 +949,17 @@ async function refreshState() {
       loadLibrary(0);
     }
     renderRoster();
+    const nextTrackKey = myCurrentTrackId || myCurrentTrack;
+    if (stompClient && stompClient.connected && (prevPlaying !== myIsPlaying || prevTrackKey !== nextTrackKey)) {
+      stompClient.send('/app/presence.join', {}, JSON.stringify({
+        sessionId: browserSessionId,
+        name: myDisplayName,
+        track: myCurrentTrack,
+        trackId: myCurrentTrackId,
+        genre: myPrimaryGenre,
+        playing: myIsPlaying
+      }));
+    }
   } catch (_) {}
 }
 
